@@ -1,9 +1,9 @@
 import { defineConfig } from 'tsup'
 
-// Test-only build of src/replay.ts with its `__test__` seams, into dist-test/ (never published, see `files`).
+// Test-only build of src/replay.ts and src/identity.ts with their `__test__` seams, into dist-test/ (never published).
 // The published replay entries go through src/replay-entry.ts, which leaves the seams out.
 export default defineConfig({
-	entry: { replay: 'src/replay.ts' },
+	entry: { replay: 'src/replay.ts', identity: 'src/identity.ts' },
 	outDir: 'dist-test',
 	format: ['esm'],
 	dts: false,

@@ -35,8 +35,8 @@ globalThis.window = { sessionStorage, localStorage }
 // Node 20 provides a global `crypto` (read-only getter), which identity.ts uses
 // for id generation — no shim needed.
 
-const { __identityTest__ } = await import('../dist/vanilla.js')
-const { reseatSdkSessionId, getOrMintSdkSessionId, SDK_SESSION_STORAGE_KEY, resetIdentityState } = __identityTest__
+const { __test__ } = await import('../dist-test/identity.js')
+const { reseatSdkSessionId, getOrMintSdkSessionId, SDK_SESSION_STORAGE_KEY, resetIdentityState } = __test__
 
 test('reseatSdkSessionId writes sessionStorage and is read back by getOrMintSdkSessionId', () => {
 	resetIdentityState()

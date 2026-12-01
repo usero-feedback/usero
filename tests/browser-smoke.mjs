@@ -202,7 +202,7 @@ try {
 	const errMsgState = await page.evaluate(() => {
 		const sr = document.querySelector('div[data-usero-widget]').shadowRoot
 		const errEl = sr.querySelector('.fb-msg--err')
-		const okEl = sr.querySelector('.fb-msg--ok')
+		const okEl = sr.querySelector('.fb-sent')
 		const panel = sr.querySelector('.fb-pnl-base')
 		return {
 			panelStillOpen: panel?.className.includes('fb-pnl--open') ?? false,
@@ -253,7 +253,7 @@ try {
 	const errState = await page.evaluate(() => {
 		const sr = document.querySelector('div[data-usero-widget]').shadowRoot
 		const errEl = sr.querySelector('.fb-msg--err')
-		const okEl = sr.querySelector('.fb-msg--ok')
+		const okEl = sr.querySelector('.fb-sent')
 		const panel = sr.querySelector('.fb-pnl-base')
 		return {
 			panelStillOpen: panel?.className.includes('fb-pnl--open') ?? false,

@@ -46,10 +46,6 @@ export const FEEDBACK_CSS = `
   box-shadow: 0 4px 15px color-mix(in srgb, var(--usero-primary, #2563eb) 20%, transparent);
 }
 
-.fb-ec--hov:not(.fb-ec--sel) {
-  transform: scale(1.05);
-}
-
 .fb-eb {
   background: transparent;
   border: none;
@@ -74,10 +70,6 @@ export const FEEDBACK_CSS = `
   transition: transform 200ms ease;
 }
 
-.fb-ei--hov {
-  transform: scale(1.1);
-}
-
 .fb-el {
   font-size: 13px;
   font-weight: 600;
@@ -89,8 +81,8 @@ export const FEEDBACK_CSS = `
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-bottom: 4px;
-  margin-bottom: 10px;
+  padding: 20px 0 4px;
+  margin: 0 var(--fb-g);
 }
 
 .fb-msg {
@@ -101,20 +93,6 @@ export const FEEDBACK_CSS = `
   padding: 12px;
   margin-bottom: 8px;
   border-radius: 6px;
-}
-
-.fb-msg--header {
-  font-size: 12px;
-  padding: 4px 8px;
-  margin-bottom: 0;
-  margin-left: auto;
-  margin-right: 8px;
-}
-
-.fb-msg--ok {
-  background-color: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  color: #16a34a;
 }
 
 .fb-msg--err {
@@ -152,17 +130,24 @@ export const FEEDBACK_CSS = `
   animation: spin 1s linear infinite;
 }
 
-.fb-cnt {
-  padding: 20px 24px 16px;
-  overflow: auto;
-  max-height: calc(90vh - 48px);
+/* Header and Send stay put; only the fields between them scroll. */
+.fb-cnt { --fb-g: 24px; }
+.fb-cnt, .fb-form { display: flex; flex-direction: column; min-height: 0; }
+.fb-body { overflow-x: hidden; overflow-y: auto; min-height: 0; padding: 10px var(--fb-g) 0; }
+.fb-foot { margin: 0 var(--fb-g); padding: 12px 0 16px; border-top: 1px solid var(--usero-border); }
+
+/* Sent state: the check draws in using the Send button's colours. */
+.fb-sent { display: grid; justify-items: center; align-content: center; gap: 14px; padding: 28px var(--fb-g) 36px; box-sizing: border-box; outline: none; }
+.fb-chk { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--usero-button-background); color: var(--usero-button-text); }
+.fb-chk svg { width: 30px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: fb-draw 350ms 100ms ease-out backwards; }
+@keyframes fb-draw { from { stroke-dashoffset: 1; } }
+.fb-sent-t { margin: 0; font-size: 18px; font-weight: 600; color: var(--usero-text); }
+@media (prefers-reduced-motion: reduce) {
+  .fb-chk svg { animation: none; }
+  .fb-pnl-base { transition: none; }
 }
 
-.fb-ttl {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-}
+.fb-ttl { margin: 0; font-size: 20px; font-weight: 600; }
 
 .fb-ta {
   width: 100%;
@@ -332,15 +317,14 @@ export const FEEDBACK_CSS = `
   top: 10vh;
   width: 400px;
   max-width: 90vw;
-  max-height: 60vh;
+  max-height: 80vh;
   box-shadow: var(--usero-shadow, 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05));
   background-color: var(--usero-background);
   transition: transform 300ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
   z-index: 10000;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden;
   border-radius: 16px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -510,7 +494,7 @@ export const FEEDBACK_CSS = `
     top: 4vh !important;
     max-height: 92vh !important;
   }
-  .fb-cnt { padding: 16px 18px 14px !important; max-height: calc(100vh - 40px) !important; }
+  .fb-cnt { --fb-g: 18px; }
   .fb-ta { font-size: 16px !important; min-height: 64px !important; }
   .fb-ttl { font-size: 18px !important; }
   .fb-ei { font-size: 24px !important; }

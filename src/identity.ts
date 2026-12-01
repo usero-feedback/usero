@@ -312,8 +312,6 @@ export async function identifyIfChanged(transport: IdentifyTransport, user: User
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body,
-			// keepalive lets the request survive a tab-close mid-flight on
-			// browsers that support it; sendBeacon above is the primary path.
 			keepalive: true,
 		})
 		if (!res.ok) return true

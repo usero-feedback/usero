@@ -45,7 +45,9 @@ export function App() {
 
 ### Screenshot upload
 
-The widget includes a screenshot upload button by default. Users can attach up to 3 images (max 10MB each, any `image/*` MIME type) to their feedback. Uploads go to `${baseUrl}/api/screenshots` and the resulting URLs are attached to the feedback submission. Disable with `showScreenshotOption: false`.
+The widget includes a screenshot upload button by default. Users can attach up to 3 images (max 10MB each, any `image/*` MIME type) to their feedback. Uploads go to `${baseUrl}/api/screenshots` and the resulting URLs are attached to the feedback submission. Each one shows as a thumbnail under the Add screenshot button. Disable with `showScreenshotOption: false`.
+
+Once feedback sends, the panel swaps the form for "Thanks, it's sent" with a check mark and closes itself two seconds later. If the session replay Ask first prompt is showing, it waits for that answer before closing.
 
 ### Script tag (CDN)
 
@@ -350,6 +352,8 @@ Collect a `File` however you like (a file input, a paste handler, your own captu
 const screenshot = await usero.uploadScreenshot(file) // throws on failure
 await usero.submit({ comment: 'Broken layout', screenshots: [screenshot] })
 ```
+
+`screenshot.url` is a path on the Usero API (`/api/screenshots/...`), not on your site. To show a preview, resolve it against the API: `new URL(screenshot.url, 'https://usero.io').href` (or your `apiUrl`).
 
 ### Identity
 

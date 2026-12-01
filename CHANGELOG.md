@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.4
+
+Patch. Three widget fixes from the round 1 paid user tests. **Send stays in view:** one tester said "the send feedback button goes down like it's hiding inside the model" once the email field showed. The panel scrolled as one block at 60vh, so on a laptop-height window Send slid below its bottom edge. The header and the Send row are now pinned and only the fields between them scroll, with a divider above Send to match the header's. The desktop panel can also grow to 80vh (was 60vh), and ticking Share my email moves focus into the email field. **A clear sent state:** another tester could not tell whether his feedback had gone, because "Thank you!" was a 12 px pill in the header and the form stayed put. The form is now replaced by "Thanks, it's sent" at 18 px under a check mark in the button colours (the check draws in, no motion with reduced motion on), screen readers hear it, and the panel closes itself after 2 seconds. If the session replay Ask first prompt is up, the widget waits for that answer before closing. Errors moved from the header pill to a line above Send. **Screenshot previews on your own site:** a tester added a screenshot and saw no preview. The upload returns a path relative to the Usero API (`/api/screenshots/...`) and the thumbnail resolved it against the host page, so it only worked on usero.io itself. The widget now resolves it against `baseUrl`. The wire format is unchanged. Headless users who show their own previews should do the same (see the README). Sizes vs 1.7.3: `vanilla` +74 B gz (.js) and +71 B (.cjs), `react` +146 B and +151 B, `usero.iife.js` +299 B, after cutting about 270 B elsewhere (comments that survived into the unminified bundles, two dead hover rules, and the test-only `__identityTest__` export, which moved to the test build). `headless` -269 B, `replay` -65 B, `user-test` unchanged. The `vanilla`, `react` and IIFE budgets went up by 100, 200 and 250 B to fit.
+
+`npm run perf` medians (5 runs, 250 ms latency, 4x CPU). The submit path is unchanged; clickToSuccess now times the sent state appearing.
+
+| Scenario | clickToPost | clickToSuccess | longTaskToSuccess | recordLongTask | linked |
+| --- | --- | --- | --- | --- | --- |
+| live | 17 ms | 295 ms | 0 ms | 135 ms | 5/5 |
+| snapshot | 5 ms | 280 ms | 0 ms | | 5/5 |
+| ask | 4 ms | 277 ms | 0 ms | | 5/5 |
+| resume | 10 ms | 284 ms | 0 ms | 123 ms | 5/5 |
+
 ## 1.7.3
 
 Patch. The user-test recorder's "ended early" screen now gives the real reason a session was held. A session under half the test's minimum length is held for the researcher to review rather than paid automatically, but the screen told testers their tasks weren't finished and that there was no reward. Tasks never gate payment, and the researcher can still pay a held session. The screen now renders the copy the server sends in `payment.exit`: for a short session, "This session was a bit short" with the test's minimum ("This test needs about 15 minutes"), Resume as the main action, and "End here and send it for review", which says the researcher will look over the session without promising or ruling out payment. A session with no audio gets a "We couldn't hear you" version that points at the mic. Older servers that send no copy get a generic short-session version. The per-task progress list is gone from this screen, since tasks were never the reason. `plugins/user-test` grows by 90 B gz (.js) and 88 B gz (.cjs). Every other entry is the same size. No change to submit or uploads; the finalise response gains an optional `exit` copy block, and `tasksDone` is no longer read.

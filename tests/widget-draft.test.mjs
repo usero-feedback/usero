@@ -105,6 +105,14 @@ globalThis.fetch = async (url, init = {}) => {
 			headers: { 'Content-Type': 'application/json' },
 		})
 	}
+	if (u.endsWith('/api/screenshots')) {
+		// The real server returns a path relative to the API, not a full URL.
+		const screenshot = { fileName: 'shot.png', url: '/api/screenshots/c/shot.png', fileSize: 4, mimeType: 'image/png' }
+		return new Response(JSON.stringify({ success: true, screenshot }), {
+			status: 200,
+			headers: { 'Content-Type': 'application/json' },
+		})
+	}
 	return new Response(JSON.stringify({ success: true, accepted: true }), {
 		status: 200,
 		headers: { 'Content-Type': 'application/json' },
@@ -236,5 +244,74 @@ test('successful submit clears the draft for the next session', () => {
 		!panel.innerHTML.includes(DRAFT_TEXT),
 		'draft must be cleared after a successful submit',
 	)
+	handle.destroy()
+})
+
+// Settles the stubbed fetch chain without relying on setTimeout (mocked below).
+async function settle() {
+	for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve))
+}
+
+function submit(panel) {
+	panel.querySelector('form[data-role="form"]').fire('submit', { preventDefault: () => {} })
+}
+
+test('a successful send swaps the form for the sent state, then closes after 2 s', async t => {
+	t.mock.timers.enable({ apis: ['setTimeout'] })
+	globalThis.document.querySelector = () => null
+	createdElements.length = 0
+	const handle = initUseroFeedbackWidget({ clientId: 'client_sent_state' })
+	handle.open()
+	const panel = findPanel()
+	typeComment(panel, 'the export button does nothing')
+	submit(panel)
+	await settle()
+
+	assert.match(panel.innerHTML, /Thanks, it's sent/)
+	assert.ok(!panel.innerHTML.includes('data-role="form"'), 'the form is replaced, not shown under a pill')
+	t.mock.timers.tick(1999)
+	assert.ok(panel.className.includes('fb-pnl--open'), 'still open just before 2 s')
+	t.mock.timers.tick(1)
+	assert.ok(panel.className.includes('fb-pnl--closed'), 'closed at 2 s')
+
+	handle.open()
+	assert.ok(panel.innerHTML.includes('data-role="form"'), 'reopening starts a fresh form')
+	handle.destroy()
+})
+
+test('the sent state never closes under the Ask first prompt', async t => {
+	t.mock.timers.enable({ apis: ['setTimeout'] })
+	let promptShowing = true
+	globalThis.document.querySelector = selector =>
+		promptShowing && selector === '[data-usero-session-context-consent]' ? {} : null
+	createdElements.length = 0
+	const handle = initUseroFeedbackWidget({ clientId: 'client_sent_ask_first' })
+	handle.open()
+	const panel = findPanel()
+	typeComment(panel, 'checkout total is wrong')
+	submit(panel)
+	await settle()
+
+	t.mock.timers.tick(5000)
+	assert.ok(panel.className.includes('fb-pnl--open'), 'waits while the prompt is up')
+	promptShowing = false
+	t.mock.timers.tick(500)
+	assert.ok(panel.className.includes('fb-pnl--closed'), 'closes once the prompt is answered')
+	handle.destroy()
+	delete globalThis.document.querySelector
+})
+
+test('an attached screenshot previews from the API origin, not the host page', async () => {
+	createdElements.length = 0
+	const handle = initUseroFeedbackWidget({ clientId: 'client_shot_preview', baseUrl: 'https://feedback.example' })
+	handle.open()
+	const panel = findPanel()
+	const input = panel.querySelector('input[data-role="screenshot-input"]')
+	input.files = [new File(['png!'], 'shot.png', { type: 'image/png' })]
+	input.fire('change')
+	await settle()
+
+	const extras = panel.querySelector('.fb-up')
+	assert.match(extras.innerHTML, /src="https:\/\/feedback\.example\/api\/screenshots\/c\/shot\.png"/)
 	handle.destroy()
 })

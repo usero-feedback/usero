@@ -229,6 +229,7 @@ export function createPluginRuntime(options: PluginRuntimeOptions): PluginRuntim
 	const pluginContexts = new Map<string, PluginContext>()
 	let destroyed = false
 	const initPromises: Promise<void>[] = []
+	// Plugins share the host's user resolution and core-owned identity (one sdkSessionId per tab).
 	for (const plugin of plugins) {
 		const ctx: PluginContext = {
 			clientId,
@@ -239,16 +240,10 @@ export function createPluginRuntime(options: PluginRuntimeOptions): PluginRuntim
 			setStore: <T,>(value: T) => {
 				pluginStores.set(plugin.name, value)
 			},
-			// Expose the same user-resolution path the host uses, so plugins
-			// (e.g. session-replay for replay-only installs that never open the
-			// widget) can re-poll user state at their own boundaries.
 			resolveUser: () => {
 				if (destroyed) return
 				resolveUser()
 			},
-			// Core-owned cross-cutting identity. Every plugin reads the same
-			// source of truth in identity.ts, so user-test and session-replay
-			// agree on the per-tab sdkSessionId without importing each other.
 			getSdkSessionId: () => getOrMintSdkSessionId(),
 			reseatSdkSessionId: (id: string) => reseatSdkSessionId(id),
 			getAnonymousId: () => getOrMintAnonymousId(),

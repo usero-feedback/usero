@@ -251,7 +251,7 @@ function instrument() {
 		const root = document.querySelector('[data-usero-widget]')?.shadowRoot
 		if (!root) return requestAnimationFrame(watch)
 		new MutationObserver(() => {
-			if (perf.successAt !== null || perf.successPending || !root.querySelector('.fb-msg--ok')) return
+			if (perf.successAt !== null || perf.successPending || !root.querySelector('.fb-sent, .fb-msg--ok')) return
 			perf.successPending = true
 			requestAnimationFrame(() => {
 				perf.successAt = performance.now()

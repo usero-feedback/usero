@@ -16,7 +16,6 @@ import {
 	createPluginRuntime,
 	submitWithPlugins,
 } from './core'
-import { __test__ as identityTestHooks } from './identity'
 import { type UseroPlugin } from './plugin'
 import { DEFAULT_API_URL, type UseroUser } from './types'
 import {
@@ -43,12 +42,6 @@ export {
 	mergeTheme,
 }
 export type { WidgetPart } from './types'
-
-// Test-only re-export of the identity module's internal hooks (identity.ts is
-// bundled into this entry, so it has no standalone dist file to import from).
-// Not part of the public API; used by tests/identity-sdk-session.test.mjs to
-// exercise reseatSdkSessionId, the resume-across-hard-nav replay-link fix.
-export const __identityTest__ = identityTestHooks
 
 // Pick the base theme to merge user overrides onto, based on the OS color
 // scheme. Defaults to dark when matchMedia is unavailable (SSR, old browsers)
@@ -131,27 +124,13 @@ interface WidgetDraft {
 
 const widgetDrafts = new Map<string, WidgetDraft>()
 
+const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;' }
+
 function escapeHtml(value: string): string {
-	return value.replace(/[&<>"']/g, ch => {
-		switch (ch) {
-			case '&':
-				return '&amp;'
-			case '<':
-				return '&lt;'
-			case '>':
-				return '&gt;'
-			case '"':
-				return '&quot;'
-			case "'":
-				return '&#x27;'
-			default:
-				return ch
-		}
-	})
+	return value.replace(/[&<>"']/g, ch => HTML_ESCAPES[ch] ?? ch)
 }
 
-// Moved to core.ts (shared with `@usero/sdk/headless`); re-exported here
-// because it has always been part of this entry's public surface.
+// Lives in core.ts; re-exported because it has always been public here.
 export { mergePluginPatches } from './core'
 
 function readStoredEmail(): string {
@@ -224,13 +203,14 @@ export function initUseroFeedbackWidget(
 	let onOpen: FeedbackWidgetProps['onOpen'] = props.onOpen
 	let onClose: FeedbackWidgetProps['onClose'] = props.onClose
 	const apiClient = new FeedbackApiClient(baseUrl)
+	const apiUrl = baseUrl ?? DEFAULT_API_URL
 
 	// Identity resolution lives in the shared core (same logic drives
 	// `@usero/sdk/headless`): user-prop-over-getUser precedence, reference
 	// short-circuit, identify dedupe, logout rotation. The handle does the
 	// initial resolve at creation time.
 	const identity = createIdentityHandle(
-		{ apiUrl: baseUrl ?? DEFAULT_API_URL, clientId },
+		{ apiUrl, clientId },
 		{ user: props.user, getUser: props.getUser },
 	)
 
@@ -239,7 +219,7 @@ export function initUseroFeedbackWidget(
 	// merging, and onDestroy teardown.
 	const pluginRuntime = createPluginRuntime({
 		clientId,
-		apiUrl: baseUrl ?? DEFAULT_API_URL,
+		apiUrl,
 		plugins: props.plugins ?? [],
 		resolveUser: () => identity.resolveUser(),
 		environment,
@@ -260,7 +240,11 @@ export function initUseroFeedbackWidget(
 	let shareEmail = savedDraft?.shareEmail ?? false
 	let userEmail = readStoredEmail()
 	let isSubmitting = false
-	let submitMessage: { type: 'success' | 'error'; text: string } | null = null
+	let submitError: string | null = null
+	// Sent state replaces the form, then the panel closes itself.
+	let sent = false
+	let sentHeight = 0
+	let closeTimer: ReturnType<typeof setTimeout> | undefined
 	let screenshots: ScreenshotData[] = savedDraft ? [...savedDraft.screenshots] : []
 	let isUploadingScreenshot = false
 	let screenshotError: string | null = null
@@ -361,25 +345,30 @@ export function initUseroFeedbackWidget(
 		themeStyle.textContent = buildThemeVariablesCss(theme)
 	}
 
-	function setSubmitMessage(
-		next: { type: 'success' | 'error'; text: string } | null,
-	): void {
-		submitMessage = next
-		render()
+	// Upload URLs are relative to the API, not the host page.
+	function assetUrl(path: string): string {
+		try {
+			return new URL(path, apiUrl).href
+		} catch {
+			return path
+		}
+	}
+
+	// Never close under the replay Ask first prompt; wait until it is answered.
+	function scheduleClose(ms: number): void {
+		closeTimer = setTimeout(() => {
+			if (document.querySelector('[data-usero-session-context-consent]')) scheduleClose(500)
+			else close()
+		}, ms)
 	}
 
 	function open(): void {
 		if (isOpen) return
 		isOpen = true
 		focusCommentNext = true
-		// Reset transient state only. Draft fields (rating, comment,
-		// shareEmail, screenshots) deliberately survive close/reopen: the
-		// panel can be dismissed by a stray Escape or backdrop tap (or the
-		// whole widget re-inited by a host re-render), and wiping the
-		// user's in-progress text on reopen turns that into data loss.
-		// Drafts clear on successful submit, so a post-success reopen
-		// still starts fresh.
-		submitMessage = null
+		// Reset transient state only; the draft survives a stray close and clears on a successful send.
+		submitError = null
+		sent = false
 		screenshotError = null
 		isUploadingScreenshot = false
 		apiClient.ping(clientId)
@@ -442,6 +431,7 @@ export function initUseroFeedbackWidget(
 	function close(): void {
 		if (!isOpen) return
 		isOpen = false
+		clearTimeout(closeTimer)
 		saveDraft()
 		onClose?.()
 		render()
@@ -474,7 +464,7 @@ export function initUseroFeedbackWidget(
 			.map(
 				(shot, i) => `
 					<div class="fb-sp">
-						<img src="${escapeHtml(shot.url)}" alt="Screenshot ${i + 1}" class="fb-si" />
+						<img src="${escapeHtml(assetUrl(shot.url))}" alt="Screenshot ${i + 1}" class="fb-si" />
 						<button type="button" class="fb-sr" data-role="screenshot-remove" data-index="${i}" aria-label="Remove screenshot">✕</button>
 					</div>
 				`,
@@ -529,9 +519,9 @@ export function initUseroFeedbackWidget(
 	}
 
 	async function submitForm(): Promise<void> {
-		if (isSubmitting) return
+		if (isSubmitting || sent) return
 		isSubmitting = true
-		submitMessage = null
+		submitError = null
 		render()
 
 		const feedbackData: FeedbackData = {
@@ -567,7 +557,8 @@ export function initUseroFeedbackWidget(
 		const validation = validateFeedbackSubmission(submission)
 		if (!validation.isValid) {
 			isSubmitting = false
-			setSubmitMessage({ type: 'error', text: validation.errors.join(', ') })
+			submitError = validation.errors.join(', ')
+			render()
 			return
 		}
 
@@ -582,16 +573,16 @@ export function initUseroFeedbackWidget(
 				screenshots = []
 				screenshotError = null
 				widgetDrafts.delete(clientId)
-				submitMessage = { type: 'success', text: 'Thank you!' }
+				sentHeight = panelEl.querySelector('form')?.offsetHeight ?? 0
+				sent = true
+				scheduleClose(2000)
 			} else {
-				const msg = response.error ?? 'Error occurred. Try again.'
-				onError?.(new Error(msg))
-				submitMessage = { type: 'error', text: msg }
+				submitError = response.error ?? 'Error occurred. Try again.'
+				onError?.(new Error(submitError))
 			}
 		} catch (err) {
-			const msg = err instanceof Error ? err.message : 'Error occurred. Try again.'
-			onError?.(new Error(msg))
-			submitMessage = { type: 'error', text: msg }
+			submitError = err instanceof Error ? err.message : 'Error occurred. Try again.'
+			onError?.(new Error(submitError))
 		} finally {
 			isSubmitting = false
 			render()
@@ -659,14 +650,11 @@ export function initUseroFeedbackWidget(
 			})
 			.join('')
 
-		const messageHtml = submitMessage
-			? `<div part="message" class="fb-msg fb-msg--header ${submitMessage.type === 'success' ? 'fb-msg--ok' : 'fb-msg--err'}">${submitMessage.type === 'success' ? '✓' : '⚠'} ${escapeHtml(submitMessage.text)}</div>`
+		const errorHtml = submitError
+			? `<div part="message" class="fb-msg fb-msg--err" role="alert">⚠ ${escapeHtml(submitError)}</div>`
 			: ''
 
-		// The upload button + char counter share a single horizontal row to
-		// keep the panel compact (matches the legacy react-feedback-collector
-		// layout). Upload extras (error message, previews, max limit) live on
-		// their own row beneath, so they can wrap freely.
+		// Upload button and char counter share a row; previews and errors wrap on their own row below.
 		const uploadBtnHtml = showScreenshotOption ? buildUploadButtonHtml() : ''
 		const uploadExtrasHtml = showScreenshotOption ? buildUploadExtrasHtml() : ''
 
@@ -692,10 +680,10 @@ export function initUseroFeedbackWidget(
 			<div class="fb-cnt">
 				<div class="fb-hdr" part="header">
 					<h2 id="usero-feedback-title" class="fb-ttl" part="title">${escapeHtml(title)}</h2>
-					${messageHtml}
 					<button class="fb-close-btn" data-role="close" part="close" aria-label="Close" type="button">✕</button>
 				</div>
-				<form data-role="form" part="form">
+				${sent ? `<div class="fb-sent" part="message" role="status" tabindex="-1" style="min-height:${sentHeight}px"><span class="fb-chk"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><p class="fb-sent-t">Thanks, it's sent</p></div>` : `<form data-role="form" part="form" class="fb-form">
+					<div class="fb-body">
 					<div class="fb-es" part="rating" role="radiogroup" aria-label="Rate experience">${ratingsHtml}</div>
 					<textarea class="fb-ta" data-role="comment" placeholder="${escapeHtml(placeholder)}" aria-label="Comments" maxlength="1000" rows="2" part="textarea">${escapeHtml(comment)}</textarea>
 					<div class="fb-toolrow">
@@ -704,13 +692,18 @@ export function initUseroFeedbackWidget(
 					</div>
 					${showScreenshotOption ? `<div class="fb-up">${uploadExtrasHtml}</div>` : ''}
 					${emailBlockHtml}
+					</div>
+					<div class="fb-foot">
+					${errorHtml}
 					<button class="fb-sub ${submitDisabled ? 'fb-sub--dis' : ''}" type="submit" ${submitDisabled ? 'disabled' : ''} part="submit">
 						${isSubmitting ? '<span class="fb-spin"></span>' : ''}
 						${isSubmitting ? 'Submitting...' : escapeHtml(submitLabel)}
 					</button>
-				</form>
+					</div>
+				</form>`}
 			</div>
 		`
+		if (sent && isOpen) panelEl.querySelector<HTMLElement>('.fb-sent')?.focus({ preventScroll: true })
 
 		// Wire up panel-internal events
 		const form = panelEl.querySelector<HTMLFormElement>('form[data-role="form"]')
@@ -771,6 +764,7 @@ export function initUseroFeedbackWidget(
 		shareCb?.addEventListener('change', () => {
 			shareEmail = shareCb.checked
 			render()
+			panelEl.querySelector<HTMLInputElement>('[data-role="email-input"]')?.focus()
 		})
 
 		const emailInp = panelEl.querySelector<HTMLInputElement>(
@@ -884,6 +878,7 @@ export function initUseroFeedbackWidget(
 		destroy: () => {
 			if (destroyed) return
 			destroyed = true
+			clearTimeout(closeTimer)
 			// A destroy is often a host re-render (React remounting the
 			// wrapper), not the user abandoning the form. Save the draft so
 			// the re-inited widget picks it back up.
