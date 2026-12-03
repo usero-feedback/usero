@@ -76,6 +76,7 @@ import {
 	type SessionContextMode,
 } from './sessionContext'
 import { DEFAULT_API_URL, type UseroUser } from './types'
+import { redactMetaHref, redactUrl, RRWEB_EVENT_TYPE_META } from './redactUrl'
 
 // Re-exported under the public `recording` name so consumers typing the option,
 // and anyone rewording the consent prompt, have a single import site.
@@ -331,10 +332,6 @@ let keepaliveBytesInFlight = 0
 // just to reference a constant. Magic number matches estimateEventBytes above
 // and rrweb's stable public event-type enum.
 const RRWEB_EVENT_TYPE_FULL_SNAPSHOT = 2
-// rrweb EventType.Meta: carries the page href and viewport size, and is
-// emitted immediately before every FullSnapshot. A snapshot-only session
-// needs it, otherwise the viewer has no page URL and no canvas size.
-const RRWEB_EVENT_TYPE_META = 4
 // How long rrweb may take to load and emit the snapshot. Runs after the
 // feedback is sent and the success UI has painted, so nobody waits on it.
 const SNAPSHOT_CAPTURE_BUDGET_MS = 5000
@@ -962,7 +959,7 @@ function startUrlChangeTracking(store: ReplayStore, ctx: PluginContext): void {
 	const emitUrl = (): void => {
 		if (store.stopped || store.cancelled) return
 		try {
-			addCustomEvent.call(record, URL_CHANGE_TAG, { href: window.location.href })
+			addCustomEvent.call(record, URL_CHANGE_TAG, { href: redactUrl(window.location.href) })
 		} catch (err) {
 			ctx.logger.warn('url-change addCustomEvent threw', err)
 		}
@@ -1044,6 +1041,7 @@ function startRecording(store: ReplayStore, ctx: PluginContext): void {
 			const stop = record({
 				emit: event => {
 					if (store.stopped || store.cancelled) return
+					redactMetaHref(event)
 					if (store.recordingStartedAt === null) store.recordingStartedAt = event.timestamp
 					// FullSnapshot isolation: ship the snapshot in a near-empty
 					// chunk so the 4MB hard cap can't drop the playback anchor.
@@ -1299,6 +1297,7 @@ export async function captureSnapshotEvents(
 					) {
 						return
 					}
+					redactMetaHref(event)
 					events.push(event)
 					if (event.type === RRWEB_EVENT_TYPE_FULL_SNAPSHOT) hasSnapshot = true
 					// The FullSnapshot is the whole point and Meta always

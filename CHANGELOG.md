@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.8.1
+
+Patch. Session replay no longer records Shopify session tokens. Shopify embedded apps load inside the admin with a session JWT in `?id_token=`, so the page URL a recording captured carried a live token. The replay plugin now removes `id_token` from the page href on rrweb Meta events (live recordings and the post-submit snapshot) and from url-change events; every other query parameter and the hash are kept. The server strips it from stored feedback page URLs and replay start URLs too, so older SDK versions are covered there. Sizes vs 1.8.0: `replay`, `replay/react` and `plugins/session-replay` +136 to +139 B gz, every other entry unchanged. The submit path is unchanged.
+
+`npm run perf` medians (5 runs, 250 ms latency, 4x CPU).
+
+| Scenario | clickToPost | clickToSuccess | longTaskToSuccess | recordLongTask | linked |
+| --- | --- | --- | --- | --- | --- |
+| live | 10 ms | 288 ms | 0 ms | 77 ms | 5/5 |
+| snapshot | 2 ms | 273 ms | 0 ms | | 5/5 |
+| ask | 3 ms | 277 ms | 0 ms | | 5/5 |
+| resume | 6 ms | 284 ms | 0 ms | 77 ms | 5/5 |
+
 ## 1.8.0
 
 Minor. Session replay for script-tag installs. A round 1 tester sent feedback through a script-tag install and then found no replay: the unpkg bundle had no replay code, so there was no way to turn it on without a bundler. The script-tag build now exposes `Usero.sessionReplay()`, the same name and options as `sessionReplay()` from `@usero/sdk/replay`, so the install snippet is `Usero.initUseroFeedbackWidget({ clientId, plugins: [Usero.sessionReplay()] })`. The bundle still carries no replay code. `Usero.sessionReplay()` is a small loader: when the widget starts, it imports this exact version's ESM replay build from `https://unpkg.com/@usero/sdk@1.8.0/dist/replay.js`, and that build fetches rrweb only once a recording begins, as it does for npm installs. Pages that leave `plugins` out never fetch either, and existing installs record nothing new. The project's Recording setting (Always, Ask first, Never) still decides what is recorded. Sizes vs 1.7.4: `usero.iife.js` +255 B gz (10,685 to 10,940; budget raised from 10,750 to 10,950), every other entry unchanged. The npm builds do not include the loader; it lives in a script-tag-only entry (`src/iife.ts`). The WordPress plugin vendors a separate build without it (`dist-wp/`), because WordPress.org bans remote scripts, so the plugin has no session replay and its readme says so.

@@ -594,6 +594,25 @@ test('startUrlChangeTracking: emits an immediate url-change anchor on start', ()
 	stopUrlChangeTracking(store)
 })
 
+// Shopify embedded apps load with a session JWT in ?id_token=; it must never reach a recording.
+test('startUrlChangeTracking: strips the Shopify id_token from recorded hrefs', () => {
+	const cases = [
+		['https://app.example/app?embedded=1&hmac=abc&id_token=eyJ.x.y&shop=d.myshopify.com', 'https://app.example/app?embedded=1&hmac=abc&shop=d.myshopify.com'],
+		['https://a.example/?id_token=x', 'https://a.example/'],
+		['https://a.example/?a=1&id_token=x', 'https://a.example/?a=1'],
+		['https://a.example/?id_token=x&a=1#h', 'https://a.example/?a=1#h'],
+		['https://a.example/?my_id_token=x', 'https://a.example/?my_id_token=x'],
+	]
+	for (const [href, want] of cases) {
+		installUrlEnv(href)
+		const { record, calls } = makeRecordWithCustomEvents()
+		const store = makeStore({ record })
+		startUrlChangeTracking(store, makeCtx().ctx)
+		assert.deepEqual(calls[0].payload, { href: want })
+		stopUrlChangeTracking(store)
+	}
+})
+
 test('startUrlChangeTracking: pushState fires addCustomEvent with the new href', () => {
 	const env = installUrlEnv('https://app.example/home')
 	const { record, calls } = makeRecordWithCustomEvents()
