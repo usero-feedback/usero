@@ -4,7 +4,7 @@ Tags: feedback, feature-requests, roadmap, bug-tracker, widget
 Requires at least: 5.8
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.7.4
+Stable tag: 1.8.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -58,6 +58,10 @@ Not currently. The plugin connects to usero.io.
 
 No. The plugin creates the account for you when you click Create my free account. You confirm the magic link in your email.
 
+= Does the plugin record session replays? =
+
+No. Session replay loads its recorder from a CDN, and WordPress.org plugins may not load remote scripts, so the plugin ships the feedback widget only. To record replays on a WordPress site, add the script-tag snippet from your usero.io dashboard to your theme instead of using this plugin.
+
 = How do I remove the widget without uninstalling? =
 
 In Settings, Usero, uncheck "Show the widget on the front end."
@@ -67,7 +71,7 @@ In Settings, Usero, uncheck "Show the widget on the front end."
 1. The widget open on a real site, ready for feedback
 2. The inbox dashboard with feedback trends and metrics
 3. A feedback item with one-click "Create Pull Request" action
-4. Session replay list, showing recorded visitor sessions
+4. Session replay list, showing recorded visitor sessions (needs the script-tag install, see the FAQ)
 5. The empty inbox after first install, with quick-start actions
 
 == External services ==

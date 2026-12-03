@@ -50,7 +50,8 @@ const GZIP_BUDGETS = {
 	'./dist/replay.js': 12900,
 	'./dist/replay/react.cjs': 13000,
 	'./dist/replay/react.js': 12900,
-	'./dist/usero.iife.js': 10750,
+	// 1.8.0: +255 B for Usero.sessionReplay(), the on-demand replay loader. Needs Will's OK on the PR.
+	'./dist/usero.iife.js': 10950,
 	'./dist/vanilla.cjs': 13400,
 	'./dist/vanilla.js': 13400,
 	'lazy rrweb (.js)': 121800,

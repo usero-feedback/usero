@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { transform, type Plugin } from 'esbuild'
 import { defineConfig } from 'tsup'
+import pkg from './package.json'
 
 // Minifies the stylesheet template literal that follows `open` in a source file, so the
 // source stays readable and the published bundle carries compact CSS.
@@ -170,12 +171,32 @@ export default defineConfig([
 			js: format === 'cjs' ? '.cjs' : '.js',
 		}),
 	},
-	// 6. IIFE for <script> tag (vanilla only, no react)
+	// 6. IIFE for <script> tag (vanilla only, no react). Its sessionReplay() imports this
+	// version's ESM replay build from unpkg on first use, since an IIFE cannot code-split.
 	{
-		entry: { 'usero.iife': 'src/vanilla.ts' },
+		entry: { 'usero.iife': 'src/iife.ts' },
+		define: { __USERO_SDK_VERSION__: JSON.stringify(pkg.version) },
 		format: ['iife'],
 		dts: false,
 		sourcemap: true,
+		clean: false,
+		minify: true,
+		treeshake: true,
+		platform: 'browser',
+		target: 'es2020',
+		globalName: 'Usero',
+		external: ['react', 'react-dom'],
+		esbuildPlugins: [minifyWidgetCss],
+		outExtension: () => ({ js: '.js' }),
+	},
+	// 7. WordPress IIFE: the widget alone, no replay loader. WordPress.org bans remote scripts,
+	// so its vendored copy must carry no unpkg URL. Built to dist-wp/, never published.
+	{
+		entry: { 'usero.iife': 'src/vanilla.ts' },
+		outDir: 'dist-wp',
+		format: ['iife'],
+		dts: false,
+		sourcemap: false,
 		clean: false,
 		minify: true,
 		treeshake: true,

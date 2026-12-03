@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.8.0
+
+Minor. Session replay for script-tag installs. A round 1 tester sent feedback through a script-tag install and then found no replay: the unpkg bundle had no replay code, so there was no way to turn it on without a bundler. The script-tag build now exposes `Usero.sessionReplay()`, the same name and options as `sessionReplay()` from `@usero/sdk/replay`, so the install snippet is `Usero.initUseroFeedbackWidget({ clientId, plugins: [Usero.sessionReplay()] })`. The bundle still carries no replay code. `Usero.sessionReplay()` is a small loader: when the widget starts, it imports this exact version's ESM replay build from `https://unpkg.com/@usero/sdk@1.8.0/dist/replay.js`, and that build fetches rrweb only once a recording begins, as it does for npm installs. Pages that leave `plugins` out never fetch either, and existing installs record nothing new. The project's Recording setting (Always, Ask first, Never) still decides what is recorded. Sizes vs 1.7.4: `usero.iife.js` +255 B gz (10,685 to 10,940; budget raised from 10,750 to 10,950), every other entry unchanged. The npm builds do not include the loader; it lives in a script-tag-only entry (`src/iife.ts`). The WordPress plugin vendors a separate build without it (`dist-wp/`), because WordPress.org bans remote scripts, so the plugin has no session replay and its readme says so.
+
+`npm run perf` medians (5 runs, 250 ms latency, 4x CPU). The submit path is unchanged.
+
+| Scenario | clickToPost | clickToSuccess | longTaskToSuccess | recordLongTask | linked |
+| --- | --- | --- | --- | --- | --- |
+| live | 13 ms | 294 ms | 0 ms | 107 ms | 5/5 |
+| snapshot | 4 ms | 279 ms | 0 ms | | 5/5 |
+| ask | 3 ms | 273 ms | 0 ms | | 5/5 |
+| resume | 9 ms | 286 ms | 0 ms | 109 ms | 5/5 |
+
 ## 1.7.4
 
 Patch. Three widget fixes from the round 1 paid user tests. **Send stays in view:** one tester said "the send feedback button goes down like it's hiding inside the model" once the email field showed. The panel scrolled as one block at 60vh, so on a laptop-height window Send slid below its bottom edge. The header and the Send row are now pinned and only the fields between them scroll, with a divider above Send to match the header's. The desktop panel can also grow to 80vh (was 60vh), and ticking Share my email moves focus into the email field. **A clear sent state:** another tester could not tell whether his feedback had gone, because "Thank you!" was a 12 px pill in the header and the form stayed put. The form is now replaced by "Thanks, it's sent" at 18 px under a check mark in the button colours (the check draws in, no motion with reduced motion on), screen readers hear it, and the panel closes itself after 2 seconds. If the session replay Ask first prompt is up, the widget waits for that answer before closing. Errors moved from the header pill to a line above Send. **Screenshot previews on your own site:** a tester added a screenshot and saw no preview. The upload returns a path relative to the Usero API (`/api/screenshots/...`) and the thumbnail resolved it against the host page, so it only worked on usero.io itself. The widget now resolves it against `baseUrl`. The wire format is unchanged. Headless users who show their own previews should do the same (see the README). Sizes vs 1.7.3: `vanilla` +74 B gz (.js) and +71 B (.cjs), `react` +146 B and +151 B, `usero.iife.js` +299 B, after cutting about 270 B elsewhere (comments that survived into the unminified bundles, two dead hover rules, and the test-only `__identityTest__` export, which moved to the test build). `headless` -269 B, `replay` -65 B, `user-test` unchanged. The `vanilla`, `react` and IIFE budgets went up by 100, 200 and 250 B to fit.

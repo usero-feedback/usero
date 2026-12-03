@@ -52,13 +52,18 @@ Once feedback sends, the panel swaps the form for "Thanks, it's sent" with a che
 ### Script tag (CDN)
 
 ```html
-<script src="https://unpkg.com/@usero/sdk"></script>
+<script src="https://unpkg.com/@usero/sdk@^1.8.0"></script>
 <script>
-  Usero.initUseroFeedbackWidget({ clientId: 'YOUR_CLIENT_ID' })
+  Usero.initUseroFeedbackWidget({
+    clientId: 'YOUR_CLIENT_ID',
+    plugins: [Usero.sessionReplay()],
+  })
 </script>
 ```
 
 `unpkg` and `jsDelivr` both serve the IIFE bundle automatically. No separate hosting needed.
+
+`Usero.sessionReplay()` (1.8.0 and later) turns on session replay. It takes the same options as `sessionReplay()` from `@usero/sdk/replay`. The script-tag bundle carries no replay code: when the widget starts, it imports this version's ESM replay build from unpkg, and rrweb only once a recording begins. Leave `plugins` out to skip replay entirely. If your Content Security Policy lists script sources, `https://unpkg.com` already covers it.
 
 ## Theme
 
@@ -455,13 +460,13 @@ Outputs:
 - `dist/vanilla.js` (ESM) + `dist/vanilla.cjs` + `dist/vanilla.d.ts`
 - `dist/react.js` (ESM) + `dist/react.cjs` + `dist/react.d.ts`
 - `dist/replay.js` (ESM) + `.cjs` + `.d.ts` for `@usero/sdk/replay`, with `dist/plugins/session-replay.js` as a thin back-compat re-export and `dist/replay/react.js` for the `useSessionReplay` hook. The replay implementation lives in a shared `dist/chunk-*.js`, and the bundled rrweb runtime sits in a sibling `dist/rrweb-*.js` chunk loaded via dynamic `import()` only when a recording actually starts.
-- `dist/usero.iife.js` (minified, exposes `window.Usero`)
+- `dist/usero.iife.js` (minified, exposes `window.Usero`, whose `sessionReplay()` imports `dist/replay.js` of the same version from unpkg on first use)
 
 ## WordPress plugin
 
 This repo is a monorepo. The `@usero/sdk` npm package lives at the root; the WordPress plugin lives in [`wordpress/`](./wordpress/) and ships to the wordpress.org plugin directory as `usero`.
 
-The plugin vendors the SDK's IIFE build at `wordpress/assets/js/vendor/usero-sdk.iife.js`. It is regenerated automatically on `npm run build` via `scripts/sync-wp-vendor.mjs`. Do not edit it by hand.
+The plugin vendors a WordPress-only IIFE build (`dist-wp/usero.iife.js`, the widget without `Usero.sessionReplay()`) at `wordpress/assets/js/vendor/usero-sdk.iife.js`. WordPress.org bans remote scripts, so the plugin has no session replay, and the sync fails if the bundle references unpkg, jsDelivr or `import()`. It is regenerated automatically on `npm run build` via `scripts/sync-wp-vendor.mjs`. Do not edit it by hand.
 
 To cut a plugin release see [`wordpress/RELEASE.md`](./wordpress/RELEASE.md). Tagging `v<version>` on GitHub triggers `.github/workflows/release-wordpress.yml`, which builds the SDK, verifies that `package.json`, `wordpress/usero.php`, and `wordpress/readme.txt` all agree on the version, then pushes to wordpress.org SVN via `10up/action-wordpress-plugin-deploy`.
 

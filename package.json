@@ -1,6 +1,6 @@
 {
   "name": "@usero/sdk",
-  "version": "1.7.4",
+  "version": "1.8.0",
   "description": "Usero SDK. Drop-in feedback widget (vanilla JS, React, or script tag) plus future plugins like session replay. Zero config, framework-free, tiny.",
   "license": "MIT",
   "author": "Will Smith <will@willsmithte.com>",
@@ -76,7 +76,7 @@
     "build": "npm run clean && tsup && node scripts/sync-wp-vendor.mjs && node scripts/verify-dist.mjs",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist",
+    "clean": "rm -rf dist dist-wp",
     "test": "npm run build && tsup --config tsup.test.config.ts --silent && node --test tests/*.test.mjs",
     "perf": "npm run build && node scripts/perf-submit.mjs",
     "prepublishOnly": "npm run clean && npm run build && npm test"

@@ -21,7 +21,8 @@ const __dirname = dirname(__filename)
 const repoRoot = resolve(__dirname, '..')
 
 const pkgPath = resolve(repoRoot, 'package.json')
-const srcPath = resolve(repoRoot, 'dist/usero.iife.js')
+// The WordPress build (tsup config 7): no replay loader, so no remote script URL.
+const srcPath = resolve(repoRoot, 'dist-wp/usero.iife.js')
 const destPath = resolve(repoRoot, 'wordpress/assets/js/vendor/usero-sdk.iife.js')
 const phpPath = resolve(repoRoot, 'wordpress/usero.php')
 const readmePath = resolve(repoRoot, 'wordpress/readme.txt')
@@ -51,9 +52,14 @@ if (!(await exists(srcPath))) {
 }
 
 const today = new Date().toISOString().slice(0, 10)
-const header = `// @usero/sdk v${version} (vendored ${today} from ../../dist/usero.iife.js by scripts/sync-wp-vendor.mjs)`
+const header = `// @usero/sdk v${version} (vendored ${today} from ../../dist-wp/usero.iife.js by scripts/sync-wp-vendor.mjs)`
 
 const srcRaw = await readFile(srcPath, 'utf8')
+// WordPress.org bans loading remote scripts; fail the build rather than vendor one.
+if (/unpkg\.com|jsdelivr\.net|\bimport\(/.test(srcRaw)) {
+	console.error('sync-wp-vendor: the WordPress bundle references a remote script (unpkg, jsdelivr or import()). Refusing to vendor it.')
+	process.exit(1)
+}
 let body = srcRaw
 if (body.startsWith('// @usero/sdk')) {
 	const nl = body.indexOf('\n')
