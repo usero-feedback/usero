@@ -19,6 +19,8 @@ import {
 	RESUME_MAX_IDLE_MS,
 	type RecorderStore,
 	TESTER_NAME_STORAGE_KEY,
+	type UserTestSurveyAnswer,
+	type UserTestSurveyConfig,
 	type UserTestTask,
 } from './shared'
 
@@ -192,11 +194,34 @@ export function parseTasks(raw: unknown): UserTestTask[] {
 	return out
 }
 
+// Null for anything malformed, so a bad payload just means no survey (the popup falls back to the note).
+export function parseSurveyConfig(raw: unknown): UserTestSurveyConfig | null {
+	if (typeof raw !== 'object' || raw === null) return null
+	const s = raw as Record<string, unknown>
+	const metric = s.metric
+	if (metric !== 'nps' && metric !== 'ces' && metric !== 'csat') return null
+	if (typeof s.question !== 'string' || !s.question) return null
+	const { min, max } = s
+	if (typeof min !== 'number' || typeof max !== 'number' || !Number.isInteger(min) || !Number.isInteger(max) || min >= max) return null
+	const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+	return {
+		formId: str(s.formId),
+		metric,
+		question: s.question,
+		min,
+		max,
+		minLabel: str(s.minLabel),
+		maxLabel: str(s.maxLabel),
+		followUpLabel: str(s.followUpLabel),
+		followUpPlaceholder: str(s.followUpPlaceholder),
+	}
+}
+
 export async function createSession(
 	apiUrl: string,
 	slug: string,
 	testerName: string | undefined,
-): Promise<{ sessionId: string; clientId: string; tasks: UserTestTask[] } | null> {
+): Promise<{ sessionId: string; clientId: string; tasks: UserTestTask[]; survey: UserTestSurveyConfig | null } | null> {
 	try {
 		const res = await fetch(`${apiUrl.replace(/\/$/, '')}/api/user-test-sessions`, {
 			method: 'POST',
@@ -204,9 +229,14 @@ export async function createSession(
 			body: JSON.stringify({ slug, ...(testerName ? { testerName } : {}) }),
 		})
 		if (!res.ok) return null
-		const json = (await res.json()) as { sessionId?: unknown; clientId?: unknown; tasks?: unknown }
+		const json = (await res.json()) as { sessionId?: unknown; clientId?: unknown; tasks?: unknown; survey?: unknown }
 		if (typeof json.sessionId !== 'string' || typeof json.clientId !== 'string') return null
-		return { sessionId: json.sessionId, clientId: json.clientId, tasks: parseTasks(json.tasks) }
+		return {
+			sessionId: json.sessionId,
+			clientId: json.clientId,
+			tasks: parseTasks(json.tasks),
+			survey: parseSurveyConfig(json.survey),
+		}
 	} catch {
 		return null
 	}
@@ -226,9 +256,15 @@ export async function adoptSession(apiUrl: string, sessionId: string): Promise<A
 		// 409 Conflict / 410 Gone => the session is closed. Don't resurrect it.
 		if (res.status === 409 || res.status === 410) return { kind: 'closed' }
 		if (!res.ok) return { kind: 'error' }
-		const json = (await res.json()) as { sessionId?: unknown; clientId?: unknown; tasks?: unknown }
+		const json = (await res.json()) as { sessionId?: unknown; clientId?: unknown; tasks?: unknown; survey?: unknown }
 		if (typeof json.sessionId !== 'string' || typeof json.clientId !== 'string') return { kind: 'error' }
-		return { kind: 'ok', sessionId: json.sessionId, clientId: json.clientId, tasks: parseTasks(json.tasks) }
+		return {
+			kind: 'ok',
+			sessionId: json.sessionId,
+			clientId: json.clientId,
+			tasks: parseTasks(json.tasks),
+			survey: parseSurveyConfig(json.survey),
+		}
 	} catch {
 		return { kind: 'error' }
 	}
@@ -324,6 +360,25 @@ export async function finaliseSession(
 	} catch {
 		return { ok: false, payment: null }
 	}
+}
+
+// Record the finish-popup survey answer: a late finalise carrying only `survey`, on the form the session was given at
+// start. The server upserts, so a retry or a changed answer replaces the first one. Throws when it did not land.
+export async function submitSurveyAnswer(
+	apiUrl: string,
+	sessionId: string,
+	answer: UserTestSurveyAnswer,
+	formId: string | null,
+): Promise<void> {
+	// JSON drops the undefined keys; the server ignores an empty reason.
+	const survey = { score: Math.round(answer.score), reason: answer.reason?.trim().slice(0, 5000), formId: formId ?? undefined }
+	const res = await fetch(`${apiUrl.replace(/\/$/, '')}/api/user-test-sessions/${encodeURIComponent(sessionId)}/finalise`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ survey }),
+		keepalive: true,
+	})
+	if (!res.ok) throw new Error(`survey POST rejected with ${res.status}`)
 }
 
 // POST the participant's payout destination to the SaaS side. Best-effort with a

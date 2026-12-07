@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.8.2
+
+Patch. Post-test survey in the user test finish card. When a test has a survey question (NPS 0 to 10 by default on new tests, ease 1 to 7 or satisfaction 1 to 5), the finish card asks it above the payout: one tap on a number saves the score, then a "why" box replaces the wrap-up note. A click or tap saves at once, arrow-key moves wait 350 ms, and a pending save is sent on pagehide, so a quick exit keeps the score. The answer carries the survey form id the session started with, so a test owner switching the question mid-session cannot misfile it. The survey never holds up the payout, a failed save shows an inline retry, the scale is a radiogroup with arrow keys, and 0 to 10 wraps to two rows of 44 px targets on touch screens. The finish card also follows OS dark mode now. Tests with the survey off, and older SDK versions, show the end-of-test note as before. Size budgets now measure what customers ship: each file is minified with esbuild in memory, then gzipped (the published dist is unchanged), and `scripts/size-baseline.json` holds sizes in that measure. Sizes vs 1.8.1, minified gzip: `plugins/user-test` +2,464 B (.js, 17,128 to 19,592) and +2,531 B (.cjs), every other entry within 4 B. The submit path is unchanged.
+
+`npm run perf` medians (5 runs, 250 ms latency, 4x CPU).
+
+| Scenario | clickToPost | clickToSuccess | longTaskToSuccess | recordLongTask | linked |
+| --- | --- | --- | --- | --- | --- |
+| live | 17 ms | 302 ms | 0 ms | 120 ms | 5/5 |
+| snapshot | 4 ms | 279 ms | 0 ms | | 5/5 |
+| ask | 4 ms | 282 ms | 0 ms | | 5/5 |
+| resume | 11 ms | 296 ms | 0 ms | 126 ms | 5/5 |
+
 ## 1.8.1
 
 Patch. Session replay no longer records Shopify session tokens. Shopify embedded apps load inside the admin with a session JWT in `?id_token=`, so the page URL a recording captured carried a live token. The replay plugin now removes `id_token` from the page href on rrweb Meta events (live recordings and the post-submit snapshot) and from url-change events; every other query parameter and the hash are kept. The server strips it from stored feedback page URLs and replay start URLs too, so older SDK versions are covered there. Sizes vs 1.8.0: `replay`, `replay/react` and `plugins/session-replay` +136 to +139 B gz, every other entry unchanged. The submit path is unchanged.

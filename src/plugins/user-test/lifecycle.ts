@@ -17,7 +17,7 @@ import {
 	stopRecording,
 	waitForUnmute,
 } from './recorder'
-import { clearActiveSession, finaliseSession, persistActiveSession, postPayout } from './session'
+import { clearActiveSession, finaliseSession, persistActiveSession, postPayout, submitSurveyAnswer } from './session'
 import { computeReplayOffsetMs, type PaymentSummary, type RecorderStore } from './shared'
 import { renderIndicatorState, showResumedToast, showThanksScreen } from './ui'
 
@@ -228,6 +228,11 @@ export async function finishFlow(store: RecorderStore, ctx: PluginContext, opts:
 				}
 			},
 			onSkip: () => { /* nothing to send */ },
+			survey: store.survey,
+			onSubmitSurvey: async answer => {
+				if (!store.sessionId) return
+				await submitSurveyAnswer(store.options.apiUrl, store.sessionId, answer, store.survey?.formId ?? null)
+			},
 		})
 	}
 }

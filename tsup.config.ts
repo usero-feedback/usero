@@ -29,6 +29,10 @@ const minifyWidgetCss: Plugin = {
 			contents: await minifyCssLiteral(args.path, 'style.textContent = `'),
 			loader: 'ts',
 		}))
+		build.onLoad({ filter: /src[\\/]plugins[\\/]user-test[\\/]survey\.ts$/ }, async args => ({
+			contents: await minifyCssLiteral(args.path, 'export const SURVEY_CSS = `'),
+			loader: 'ts',
+		}))
 	},
 }
 

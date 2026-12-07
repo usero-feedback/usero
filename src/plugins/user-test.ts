@@ -80,6 +80,7 @@ import {
 	getAdoptSessionId,
 	getTestSlug,
 	parseActiveSession,
+	parseSurveyConfig,
 	persistActiveSession,
 	postNoteWithRetry,
 	readActiveSession,
@@ -97,6 +98,7 @@ import {
 	SILENCE_FLOOR_DB,
 	SILENCE_RMS_DB_THRESHOLD,
 	type UserTestOptions,
+	type UserTestSurveyConfig,
 	type UserTestTask,
 } from './user-test/shared'
 import {
@@ -195,6 +197,7 @@ export function userTest(options: UserTestOptions = {}): UseroPlugin {
 				visibilityHandler: null,
 				options: { ...merged, apiUrl },
 				tasks: [],
+				survey: null,
 				tasksPanelOpen: readTasksPanelOpen(),
 				outsidePointerHandler: null,
 				keydownHandler: null,
@@ -395,7 +398,7 @@ export function userTest(options: UserTestOptions = {}): UseroPlugin {
 				// adopt is an idempotent GET, so re-adopting a still-active session
 				// on resume is safe and does not disturb its server state.
 				const adoptId = resumable?.sessionId ?? getAdoptSessionId()
-				let created: { sessionId: string; clientId: string; tasks: UserTestTask[] } | null
+				let created: { sessionId: string; clientId: string; tasks: UserTestTask[]; survey: UserTestSurveyConfig | null } | null
 				if (adoptId) {
 					const adopted = await adoptSession(apiUrl, adoptId)
 					if (store.cancelled) return
@@ -415,11 +418,8 @@ export function userTest(options: UserTestOptions = {}): UseroPlugin {
 						return
 					}
 					if (adopted.kind === 'error') {
-						// Transient adopt failure (fetch rejected / 5xx on flaky wifi),
-						// NOT a server "closed". RETAIN the resume state so a reload can
-						// retry; clearing it here would strand a still-live session. Only
-						// a `closed` result (409/410, handled above) clears state. We stop
-						// without recording this leg and show the retry-able error UI.
+						// Transient adopt failure (offline, 5xx), not a server "closed": KEEP the resume state so a reload can
+						// retry (clearing it would strand a live session). Stop this leg and show the retry-able error UI.
 						ctx.logger.warn('user-test adopt failed transiently on resume; keeping resume state for retry')
 						store.indicatorState = 'error'
 						renderIndicatorState(store)
@@ -432,11 +432,7 @@ export function userTest(options: UserTestOptions = {}): UseroPlugin {
 				}
 				if (!created) {
 					ctx.logger.error(adoptId ? 'failed to adopt user-test session' : 'failed to create user-test session')
-					// Resume's adopt failures are now fully handled above ('closed'
-					// clears + returns; transient 'error' RETAINS state + returns), so a
-					// resume never reaches here with created === null. This branch is the
-					// createSession (fresh, non-resume) failure path. The isResume clear is
-					// a defensive no-op kept in case a future code path falls through.
+					// createSession failure path: a resume's adopt failures returned above, so the isResume clear is defensive.
 					if (isResume) clearActiveSession()
 					store.indicatorState = 'error'
 					renderIndicatorState(store)
@@ -462,6 +458,7 @@ export function userTest(options: UserTestOptions = {}): UseroPlugin {
 					store.replayStartedAt = ctx.getReplayStartMs()
 				}
 				store.tasks = created.tasks
+				store.survey = created.survey
 				if (store.tasks.length > 0 && store.indicatorRoot && !merged.hideIndicator) {
 					const bar = store.indicatorRoot.querySelector('.bar')
 					const finishBtn = bar?.querySelector('.finish-btn')
@@ -546,6 +543,7 @@ export const __test__ = {
 	SILENCE_RMS_DB_THRESHOLD,
 	SILENCE_FLOOR_DB,
 	parseActiveSession,
+	parseSurveyConfig,
 	readActiveSession,
 	clearActiveSession,
 	persistActiveSession,

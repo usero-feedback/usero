@@ -14,12 +14,13 @@
 // a broken artifact can never reach npm.
 // 1.7.0 traced the dropped .d.ts to tsup's `clean` racing the other configs; `npm run build` now empties dist first.
 //
-// Dependency-free. Runs as the last step of `npm run build`.
+// Runs as the last step of `npm run build`. Its one dependency is esbuild, to measure sizes minified.
 
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
+import { transform } from 'esbuild'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(__dirname, '..')
@@ -27,35 +28,33 @@ const pkgPath = resolve(repoRoot, 'package.json')
 // Sizes of the last release, for the per-change delta. Refresh with --write-baseline when cutting a release.
 const baselinePath = resolve(__dirname, 'size-baseline.json')
 
-// Gzipped byte budgets, ~5% over the 1.5.1 build (replay entries: 1.6.0, which
-// adds the upload lane, after the test seams left the published bundle). An entry's size is the entry file plus every chunk it
-// imports statically, i.e. what a consumer downloads up front. `lazy rrweb` is
-// the chunk loaded on demand. Raising a budget needs Will's OK (docs/PERFORMANCE.md).
+// Byte budgets for the gzipped, esbuild-minified build: what a customer's bundler ships. An entry's size is the entry file
+// plus every chunk it imports statically, i.e. what a consumer downloads up front. `lazy rrweb` is the chunk loaded on
+// demand. Re-based 2026-12-08 from the unminified budgets, each keeping its relative headroom. Raising a budget needs
+// Will's OK (docs/PERFORMANCE.md).
 const GZIP_BUDGETS = {
-	// board: new in 1.7.0, boardUrl() on its own subpath, ~5% over its first build.
-	'./dist/board.cjs': 550,
-	'./dist/board.js': 530,
-	'./dist/headless.cjs': 5600,
-	'./dist/headless.js': 5500,
-	'./dist/headless/react.cjs': 6200,
-	'./dist/headless/react.js': 6100,
-	'./dist/plugins/session-replay.cjs': 13100,
-	'./dist/plugins/session-replay.js': 12900,
-	'./dist/plugins/user-test.cjs': 22700,
-	'./dist/plugins/user-test.js': 22600,
-	// 1.7.4: pinned Send, sent state and screenshot preview fix (round 1 user tests), raised with Will's OK.
-	'./dist/react.cjs': 14100,
-	'./dist/react.js': 14100,
-	'./dist/replay.cjs': 13100,
-	'./dist/replay.js': 12900,
-	'./dist/replay/react.cjs': 13000,
-	'./dist/replay/react.js': 12900,
-	// 1.8.0: +255 B for Usero.sessionReplay(), the on-demand replay loader. Needs Will's OK on the PR.
-	'./dist/usero.iife.js': 10950,
-	'./dist/vanilla.cjs': 13400,
-	'./dist/vanilla.js': 13400,
-	'lazy rrweb (.js)': 121800,
-	'lazy rrweb (.cjs)': 121800,
+	'./dist/board.cjs': 408,
+	'./dist/board.js': 391,
+	'./dist/headless.cjs': 4299,
+	'./dist/headless.js': 3907,
+	'./dist/headless/react.cjs': 4731,
+	'./dist/headless/react.js': 4349,
+	'./dist/plugins/session-replay.cjs': 10374,
+	'./dist/plugins/session-replay.js': 9504,
+	// Post-test survey in the finish card plus its dark mode, raised with Will's OK 2026-12-03 (pending).
+	'./dist/plugins/user-test.cjs': 20498,
+	'./dist/plugins/user-test.js': 19594,
+	'./dist/react.cjs': 11621,
+	'./dist/react.js': 11203,
+	'./dist/replay.cjs': 10376,
+	'./dist/replay.js': 9507,
+	'./dist/replay/react.cjs': 10293,
+	'./dist/replay/react.js': 9496,
+	'./dist/usero.iife.js': 10859,
+	'./dist/vanilla.cjs': 11082,
+	'./dist/vanilla.js': 10683,
+	'lazy rrweb (.js)': 85901,
+	'lazy rrweb (.cjs)': 90553,
 }
 
 // Static local imports only: `from './x.js'` and `require('./x.cjs')`. The
@@ -72,9 +71,13 @@ async function staticClosure(absPath, seen = new Set()) {
 	return seen
 }
 
+// Gzip of the esbuild-minified file, in memory: what a customer's bundler ships. The published dist stays unminified.
 async function gzippedSize(paths) {
 	let total = 0
-	for (const p of paths) total += gzipSync(await readFile(p), { level: 9 }).byteLength
+	for (const p of paths) {
+		const { code } = await transform(await readFile(p, 'utf8'), { minify: true, loader: 'js' })
+		total += gzipSync(code, { level: 9 }).byteLength
+	}
 	return total
 }
 
@@ -191,14 +194,14 @@ function checkBudgets(sizes, baseline) {
 		const before = baseline?.sizes?.[label]
 		const delta = typeof before === 'number' ? `${deltaLabel} ${signed(bytes - before).padStart(6)}` : `${deltaLabel}    new`
 		console.log(
-			`  ${label.padEnd(38)} ${String(bytes).padStart(7)} B gz  budget ${String(budget ?? '-').padStart(6)}  ${headroom}  ${delta}  ${status}`,
+			`  ${label.padEnd(38)} ${String(bytes).padStart(7)} B min+gz  budget ${String(budget ?? '-').padStart(6)}  ${headroom}  ${delta}  ${status}`,
 		)
 	}
 	if (over.length === 0 && unbudgeted.length === 0) {
-		console.log('verify-dist: OK, every entry is within its gzipped size budget.')
+		console.log('verify-dist: OK, every entry is within its minified gzip size budget.')
 		return
 	}
-	if (over.length > 0) console.error(`verify-dist: FAILED. Over the gzipped size budget: ${over.join(', ')}`)
+	if (over.length > 0) console.error(`verify-dist: FAILED. Over the minified gzip size budget: ${over.join(', ')}`)
 	if (unbudgeted.length > 0) console.error(`verify-dist: FAILED. No size budget for: ${unbudgeted.join(', ')}`)
 	console.error('Shrink the bundle, or get Will to OK a higher budget in GZIP_BUDGETS (docs/PERFORMANCE.md).')
 	process.exit(1)

@@ -62,6 +62,8 @@ export interface RecorderStore {
 	visibilityHandler: (() => void) | null
 	options: Required<UserTestOptions>
 	tasks: UserTestTask[]
+	// Finish-popup survey from the session start payload. Null when off or the server predates it.
+	survey: UserTestSurveyConfig | null
 	tasksPanelOpen: boolean
 	outsidePointerHandler: ((event: PointerEvent) => void) | null
 	keydownHandler: ((event: KeyboardEvent) => void) | null
@@ -255,6 +257,27 @@ export interface IndicatorCallbacks {
 	onOpenNote: () => void
 }
 
+// Post-test survey the finish popup asks (NPS 0-10, ease 1-7 or satisfaction 1-5). Sent by the server at session
+// start; null when the test has no survey or the server predates it. Mirrors UserTestSurveyConfig on the server.
+export interface UserTestSurveyConfig {
+	// Sent back with the answer so a metric switch mid-session can't misfile it.
+	formId: string | null
+	metric: 'nps' | 'ces' | 'csat'
+	question: string
+	min: number
+	max: number
+	minLabel: string | null
+	maxLabel: string | null
+	followUpLabel: string | null
+	followUpPlaceholder: string | null
+}
+
+// What the popup submits: one tap, plus the optional follow-up text.
+export interface UserTestSurveyAnswer {
+	score: number
+	reason?: string
+}
+
 // Result of adopting (or re-adopting on resume) a server-created session.
 //   - 'ok': adopted, carry on recording.
 //   - 'closed': the server rejected with 409/410 because the session is already
@@ -264,7 +287,7 @@ export interface IndicatorCallbacks {
 //   - 'error': not found / network / malformed. Treated as a hard failure (no
 //     resume), same as the legacy null return.
 export type AdoptResult =
-	| { kind: 'ok'; sessionId: string; clientId: string; tasks: UserTestTask[] }
+	| { kind: 'ok'; sessionId: string; clientId: string; tasks: UserTestTask[]; survey: UserTestSurveyConfig | null }
 	| { kind: 'closed' }
 	| { kind: 'error' }
 
@@ -331,6 +354,10 @@ export interface ThanksOptions {
 	onPayout: (destination: string | null) => Promise<boolean>
 	// End-of-test wrap-up note (complete path). Throws on failure so the UI can retry.
 	onSubmitNote: (text: string) => Promise<void> | void
+	// Post-test survey to ask in place of the note section; null asks nothing (old server or survey off).
+	survey: UserTestSurveyConfig | null
+	// Records the survey answer. Throws on failure so the UI can retry; never gates the payout.
+	onSubmitSurvey: (answer: UserTestSurveyAnswer) => Promise<void>
 	onSkip: () => void
 	// Re-arm recording and dismiss the overlay (ended-early path "Resume").
 	onResume: () => void

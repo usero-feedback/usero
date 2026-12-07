@@ -24,7 +24,7 @@ replay link was lost every time the chunk upload (1.5 s median in the US, 2.6 s 
 | Guard | Where | Fails when |
 | --- | --- | --- |
 | Critical path test | `tests/submit-critical-path.test.mjs` (`npm test`) | Any request is started before the feedback POST, or the POST leaves more than 60 ms after submit with 300 ms per request, in any mode; or the replay link does not land afterwards |
-| Bundle budgets | `scripts/verify-dist.mjs` (`GZIP_BUDGETS`, runs in `npm run build`) | Any exported entry (entry file plus the chunks it imports statically) or the lazy rrweb chunk grows past its gzipped budget, or a new entry has no budget |
+| Bundle budgets | `scripts/verify-dist.mjs` (`GZIP_BUDGETS`, runs in `npm run build`) | Any exported entry (entry file plus the chunks it imports statically) or the lazy rrweb chunk grows past its budget, measured as gzip of the esbuild-minified output, or a new entry has no budget |
 | Browser timing | `scripts/perf-submit.mjs` (`npm run perf`) | A scenario median goes over budget in throttled Chromium, a run loses its replay link, a page snapshot contains the widget or consent prompt, or any run has a long task on return from hidden |
 | Widget in replay | `scripts/perf-submit.mjs` (`npm run perf`, or `--scenario widget` alone) | With recording started first, the widget launcher, its open panel, or a shadow root attached before its host joined the DOM is missing from the incremental events, or there is more than one full snapshot |
 | Server round trips | `app/utils/feedbackSubmitRoundTrips.test.ts` (monorepo `npx vitest run`) | `POST /api/feedback` makes more than 2 serial D1 round trips before responding (3 with screenshots) |
@@ -94,9 +94,11 @@ While the tab is hidden the periodic flush is paused: events wait in memory unti
 `chunkMaxBytes`, then upload merged. On a page mutating 10 times a second, 90 s hidden at 4x CPU, that took chunk uploads
 from 33 to 3 and bytes from 314 to 222 KB, with the heap within 1.3 MB of its starting size and 0 ms of work on return.
 
-Bundle budgets are about 5% over the fast-submit build's gzipped sizes and live in `GZIP_BUDGETS` in `scripts/verify-dist.mjs`.
-The six replay entries were then reset to about 5% over 1.6.0 to make room for the replay upload lane from the chunk-loss fix,
-and tightened again once the `__test__` seams moved out of the published bundle (about 12.3 KB gz, budgets 12.9 to 13.1 KB).
+Bundle budgets live in `GZIP_BUDGETS` in `scripts/verify-dist.mjs` and measure what customers ship: each file is minified with
+esbuild in memory, then gzipped (the published dist stays unminified). They started about 5% over the fast-submit build's
+unminified gzipped sizes, the replay entries were reset after the upload lane and the `__test__` seams moving out, and on
+2026-12-08 every budget moved to the minified measure, keeping the relative headroom it had. `scripts/size-baseline.json` holds
+the last release's sizes in the same measure, for the per-change delta.
 
 **Raising any budget needs Will's OK.** Shrink the change first. If a budget has to move, say why in the commit and update the
 table above.

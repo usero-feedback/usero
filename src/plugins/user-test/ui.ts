@@ -19,6 +19,7 @@ import {
 	TICK_ICON_SVG,
 	TICK_SM_SVG,
 } from './shared'
+import { appendSurveySection } from './survey'
 
 // How far the visual viewport must be inset from the layout viewport before we
 // treat it as an open soft keyboard. Mobile URL-bar collapse and minor browser
@@ -97,9 +98,7 @@ export function buildIndicator(host: HTMLElement, store: RecorderStore, callback
 			/* Eased only for keyboard show/hide; scroll ticks suppress it below. */
 			transition: bottom 0.18s ease-out;
 		}
-		/* While the visual viewport is being panned (URL bar collapse, pinch,
-		   keyboard-driven scroll) the inset must track 1:1, animating every tick
-		   reads as lag. The watcher flips this attribute per update source. */
+		/* Panning the visual viewport must track 1:1 (animating reads as lag); the watcher flips this per source. */
 		.anchor[data-vv-scrolling="true"] { transition: none; }
 		/* Keyboard open: the keyboard covers the home-indicator zone, so the
 		   safe-area + 16px margin is dead space. Tuck in to an 8px gap instead. */
@@ -127,12 +126,8 @@ export function buildIndicator(host: HTMLElement, store: RecorderStore, callback
 			width: max-content; overflow-y: auto;
 		}
 		.panel[hidden] { display: none; }
-		/* Compact state while the keyboard is up: 60vh is measured against the
-		   LAYOUT viewport and can exceed the visible strip above the keyboard,
-		   clipping the instructions. Cap against the VISUAL viewport height
-		   (--vv-height, written by the watcher) minus the bar's footprint, with a
-		   96px floor so at least a couple of lines stay readable and scrollable.
-		   Slightly tighter padding to make the most of the scarce space. */
+		/* Keyboard up: 60vh is the LAYOUT viewport and can clip the instructions, so cap against the VISUAL
+		   viewport (--vv-height) minus the bar, with a 96px floor, and tighten the padding. */
 		.anchor[data-keyboard-open="true"] .panel {
 			max-height: min(480px, max(96px, calc(var(--vv-height, 100vh) - 96px)));
 			padding: 10px 12px 10px 8px;
@@ -355,25 +350,39 @@ export function buildIndicator(host: HTMLElement, store: RecorderStore, callback
 		.btn-ghost { background: transparent; color: rgba(255,255,255,0.7); }
 		.btn-ghost:hover { background: rgba(255,255,255,0.10); color: #fff; }
 
-		/* ---- Finished screen (complete + ended-early). Usero warm-stone palette,
-		   shadow-DOM scoped so host CSS can't leak in. Scrollable so the primary
-		   action stays reachable on a short phone with the keyboard open. ---- */
+		/* ---- Finished screen (complete + ended-early): warm-stone palette as variables, dark when the OS is.
+		   Scrollable so the primary action stays reachable on a short phone with the keyboard open. ---- */
 		.thanks {
+			--bg: #fff; --ink: #1c1917; --t2: #292524; --t3: #44403c; --t4: #57534e; --t5: #78716c; --t6: #a8a29e;
+			--line: #f0eeec; --edge: #e7e5e4; --soft: #fafaf9; --hov: #d6d3d1; --err: #b91c1c;
+			--ok-bg: #ecfdf5; --ok: #059669; --ok-chip: #d1fae5; --warm-bg: #fff7ed; --warm-edge: #fed7aa; --warm-ink: #9a3412;
+			color-scheme: light;
 			position: fixed; inset: 0;
 			display: flex; align-items: flex-start; justify-content: center;
 			background: rgba(28, 25, 23, 0.62);
 			backdrop-filter: blur(8px);
 			-webkit-backdrop-filter: blur(8px);
-			color: #1c1917;
+			color: var(--ink);
 			font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 			z-index: 2147483647;
-			padding: 24px 16px calc(env(safe-area-inset-bottom, 0px) + 24px);
+			padding: 24px 14px calc(env(safe-area-inset-bottom, 0px) + 24px);
 			overflow-y: auto;
 			-webkit-overflow-scrolling: touch;
 		}
+		@media (prefers-color-scheme: dark) {
+			.thanks {
+				--bg: #1c1917; --ink: #fafaf9; --t2: #e7e5e4; --t3: #d6d3d1; --t4: #a8a29e; --t5: #a8a29e; --t6: #8a827c;
+				--line: #2e2a27; --edge: #3d3834; --soft: #262220; --hov: #5c5550; --err: #fca5a5;
+				--ok-bg: rgba(16, 185, 129, 0.14); --ok: #34d399; --ok-chip: rgba(16, 185, 129, 0.2);
+				--warm-bg: rgba(234, 88, 12, 0.13); --warm-edge: rgba(234, 88, 12, 0.36); --warm-ink: #fdba74;
+				color-scheme: dark;
+				background: rgba(0, 0, 0, 0.62);
+			}
+			.thanks .thanks-card { box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
+		}
 		.thanks-card {
-			background: #fff; color: #1c1917;
-			border-radius: 22px; padding: 30px 24px 24px;
+			background: var(--bg); color: var(--ink);
+			border-radius: 22px; padding: 30px 22px 24px;
 			max-width: 400px; width: 100%;
 			margin: auto 0;
 			box-shadow: 0 24px 60px rgba(28, 25, 23, 0.28), 0 2px 8px rgba(28, 25, 23, 0.12);
@@ -387,11 +396,11 @@ export function buildIndicator(host: HTMLElement, store: RecorderStore, callback
 		.thanks-card .head { text-align: center; }
 		.thanks h2 {
 			margin: 0 0 7px; font-size: 22px; line-height: 1.2;
-			font-weight: 600; letter-spacing: -0.018em; color: #1c1917;
+			font-weight: 600; letter-spacing: -0.018em; color: var(--ink);
 		}
 		.thanks .lede {
 			margin: 0 auto 22px; font-size: 14.5px; line-height: 1.5;
-			color: #57534e; text-align: center; max-width: 30ch;
+			color: var(--t4); text-align: center; max-width: 30ch;
 		}
 
 		/* Status medallion: green tick when complete, warm ring when ended early */
@@ -401,50 +410,50 @@ export function buildIndicator(host: HTMLElement, store: RecorderStore, callback
 			margin: 0 auto 16px;
 		}
 		.thanks .check.ok {
-			background: #ecfdf5;
+			background: var(--ok-bg);
 			box-shadow: inset 0 0 0 1px rgba(16,185,129,0.22);
-			color: #059669;
+			color: var(--ok);
 		}
 		.thanks .check.ok svg { width: 26px; height: 26px; }
 		.thanks .check.early {
-			background: #fff7ed;
+			background: var(--warm-bg);
 			box-shadow: inset 0 0 0 1px rgba(234,88,12,0.20);
 			color: #ea580c;
 		}
 		.thanks .check.early svg { width: 24px; height: 24px; }
 		.thanks .check.ended {
-			background: #f5f5f4;
+			background: var(--soft);
 			box-shadow: inset 0 0 0 1px rgba(120,113,108,0.20);
-			color: #78716c;
+			color: var(--t5);
 		}
 		.thanks .check.ended svg { width: 24px; height: 24px; }
 
 		/* Verified-checks list (complete) / progress list (ended early) */
 		.thanks .checks {
 			list-style: none; margin: 0 0 4px; padding: 0;
-			border: 1px solid #f0eeec; border-radius: 14px;
-			background: #fafaf9; overflow: hidden;
+			border: 1px solid var(--line); border-radius: 14px;
+			background: var(--soft); overflow: hidden;
 		}
 		.thanks .checks li {
 			display: flex; align-items: center; gap: 11px;
-			padding: 12px 14px; font-size: 14px; color: #292524;
-			border-top: 1px solid #f0eeec;
+			padding: 12px 14px; font-size: 14px; color: var(--t2);
+			border-top: 1px solid var(--line);
 		}
 		.thanks .checks li:first-child { border-top: 0; }
 		.thanks .checks .ic {
 			width: 20px; height: 20px; border-radius: 50%;
 			display: grid; place-items: center; flex-shrink: 0;
 		}
-		.thanks .checks .ic.done { background: #d1fae5; color: #059669; }
-		.thanks .checks .ic.todo { background: #f5f5f4; color: #a8a29e; box-shadow: inset 0 0 0 1px #e7e5e4; }
+		.thanks .checks .ic.done { background: var(--ok-chip); color: var(--ok); }
+		.thanks .checks .ic.todo { background: var(--soft); color: var(--t6); box-shadow: inset 0 0 0 1px var(--edge); }
 		.thanks .checks .ic svg { width: 12px; height: 12px; }
-		.thanks .checks li.muted-row { color: #78716c; }
+		.thanks .checks li.muted-row { color: var(--t5); }
 
 		/* Payout block (complete) */
 		.thanks .payout { margin-top: 20px; }
 		.thanks .payout-q {
 			font-size: 12px; font-weight: 600; letter-spacing: 0.04em;
-			text-transform: uppercase; color: #a8a29e;
+			text-transform: uppercase; color: var(--t6);
 			margin: 0 0 10px;
 		}
 		.thanks .pay-primary {
@@ -467,11 +476,11 @@ export function buildIndicator(host: HTMLElement, store: RecorderStore, callback
 			margin-top: 12px; padding: 4px;
 			background: none; border: 0; cursor: pointer;
 			font: inherit; font-size: 13px; font-weight: 500;
-			color: #78716c; text-align: center;
+			color: var(--t5); text-align: center;
 			text-decoration: underline; text-underline-offset: 2px;
 			transition: color 0.15s ease;
 		}
-		.thanks .pay-alt:hover { color: #44403c; }
+		.thanks .pay-alt:hover { color: var(--t3); }
 		.thanks .pay-alt:focus-visible { outline: 2px solid #ea580c; outline-offset: 2px; border-radius: 6px; }
 		.thanks [hidden] { display: none !important; }
 
@@ -480,31 +489,31 @@ export function buildIndicator(host: HTMLElement, store: RecorderStore, callback
 		.thanks .pay-edit[hidden] { display: none; }
 		.thanks .pay-label {
 			display: block; margin: 0 0 7px;
-			font-size: 13px; font-weight: 500; color: #44403c;
+			font-size: 13px; font-weight: 500; color: var(--t3);
 		}
 		.thanks .pay-input {
 			width: 100%; box-sizing: border-box;
 			padding: 12px 13px;
-			background: #fff; border: 1px solid #e7e5e4; border-radius: 11px;
-			font: inherit; font-size: 15px; color: #1c1917;
+			background: var(--bg); border: 1px solid var(--edge); border-radius: 11px;
+			font: inherit; font-size: 15px; color: var(--ink);
 			transition: border-color 0.15s ease, box-shadow 0.15s ease;
 		}
 		.thanks .pay-input:focus {
 			outline: none; border-color: #ea580c;
 			box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.16);
 		}
-		.thanks .pay-input::placeholder { color: #a8a29e; }
+		.thanks .pay-input::placeholder { color: var(--t6); }
 		.thanks .pay-eta {
 			margin: 14px 0 0; font-size: 12px; line-height: 1.45;
-			color: #a8a29e; text-align: center;
+			color: var(--t6); text-align: center;
 		}
 
 		/* Ended-early "what unlocks the reward" note */
 		.thanks .early-note {
 			display: flex; align-items: flex-start; gap: 10px;
 			margin-top: 18px; padding: 13px 14px;
-			background: #fff7ed; border: 1px solid #fed7aa; border-radius: 13px;
-			font-size: 13.5px; line-height: 1.45; color: #9a3412;
+			background: var(--warm-bg); border: 1px solid var(--warm-edge); border-radius: 13px;
+			font-size: 13.5px; line-height: 1.45; color: var(--warm-ink);
 		}
 		.thanks .early-note svg { width: 17px; height: 17px; flex-shrink: 0; margin-top: 1px; color: #ea580c; }
 		.thanks .early-actions { margin-top: 18px; display: flex; flex-direction: column; gap: 10px; }
@@ -524,60 +533,62 @@ export function buildIndicator(host: HTMLElement, store: RecorderStore, callback
 			width: 100%; box-sizing: border-box;
 			appearance: none; border: 0; background: none; cursor: pointer;
 			padding: 4px; font: inherit; font-size: 13px; line-height: 1.45;
-			color: #78716c; text-align: center;
+			color: var(--t5); text-align: center;
 		}
-		.thanks .exit-btn:hover { color: #44403c; }
+		.thanks .exit-btn:hover { color: var(--t3); }
 		.thanks .exit-btn:focus-visible { outline: 2px solid #ea580c; outline-offset: 2px; border-radius: 6px; }
 
 		/* End-of-test note (shown after payout is set, complete path only) */
 		.thanks .note-section {
 			margin-top: 22px; padding-top: 20px;
-			border-top: 1px solid #f0eeec;
+			border-top: 1px solid var(--line);
 		}
 		.thanks .end-label {
 			display: block; margin: 0 0 8px;
-			font-size: 13px; font-weight: 500; color: #44403c;
+			font-size: 13px; font-weight: 500; color: var(--t3);
 		}
 		.thanks .end-textarea {
 			width: 100%; box-sizing: border-box;
 			min-height: 84px; resize: vertical;
 			padding: 12px 13px;
-			background: #fafaf9;
-			border: 1px solid #e7e5e4;
+			background: var(--soft);
+			border: 1px solid var(--edge);
 			border-radius: 12px;
 			font: inherit; font-size: 14.5px; line-height: 1.5;
-			color: #1c1917;
+			color: var(--ink);
 			transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 		}
 		.thanks .end-textarea:focus {
-			outline: none; border-color: #ea580c; background: #fff;
+			outline: none; border-color: #ea580c; background: var(--bg);
 			box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.14);
 		}
-		.thanks .end-textarea::placeholder { color: #a8a29e; }
+		.thanks .end-textarea::placeholder { color: var(--t6); }
 		.thanks .end-actions {
 			display: flex; gap: 10px; margin-top: 14px;
 		}
 		.thanks .end-actions button {
 			flex: 1;
-			appearance: none; border: 1px solid #e7e5e4;
-			background: #fff; color: #44403c;
+			appearance: none; border: 1px solid var(--edge);
+			background: var(--bg); color: var(--t3);
 			padding: 12px 14px; border-radius: 12px;
 			font: inherit; font-weight: 600; font-size: 14px;
 			cursor: pointer;
-			transition: background 0.15s ease, border-color 0.15s ease;
+			transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 		}
-		.thanks .end-actions button:hover { background: #fafaf9; border-color: #d6d3d1; }
+		.thanks .end-actions button:hover { background: var(--soft); border-color: var(--hov); }
 		.thanks .end-actions button.primary {
-			background: #1c1917; color: #fff; border-color: #1c1917; flex: 1.4;
+			background: var(--ink); color: var(--bg); border-color: var(--ink); flex: 1.4;
 		}
-		.thanks .end-actions button.primary:hover { background: #292524; border-color: #292524; }
+		.thanks .end-actions button.primary:hover { background: var(--ink); opacity: 0.88; }
+		.thanks .end-actions button[disabled] { opacity: 0.55; cursor: progress; }
 		.thanks .end-actions button:focus-visible { outline: 2px solid #ea580c; outline-offset: 2px; }
 		.thanks .end-hint {
-			margin: 11px 0 0; font-size: 11.5px; color: #a8a29e; text-align: center;
+			margin: 11px 0 0; font-size: 11.5px; color: var(--t6); text-align: center;
 		}
 		.thanks .end-sent {
-			margin-top: 16px; text-align: center; color: #57534e; font-size: 13.5px; line-height: 1.45;
+			margin-top: 16px; text-align: center; color: var(--t4); font-size: 13.5px; line-height: 1.45;
 		}
+		.thanks .end-error { margin: 10px 0 0; font-size: 12.5px; color: var(--err); text-align: center; }
 		@media (prefers-reduced-motion: reduce) {
 			.thanks-card, .thanks .pay-edit { animation: none; }
 		}
@@ -1083,9 +1094,7 @@ export function closeNotePopover(store: RecorderStore): void {
 	store.notePopoverAtMs = null
 }
 
-// Escape user-controlled strings before they touch innerHTML. The payout email
-// comes from our own DB, but it originated as participant input, so treat it as
-// untrusted and never interpolate it raw into markup.
+// Escape before innerHTML: the payout email comes from our DB but started as participant input.
 function escapeHtml(value: string): string {
 	return value
 		.replace(/&/g, '&amp;')
@@ -1122,14 +1131,8 @@ export function showThanksScreen(root: ShadowRoot, opts: ThanksOptions): void {
 	renderComplete(card, opts)
 }
 
-// Terminal notice shown when a resume attempt finds the session already closed
-// (server returned 409/410 on adopt, e.g. the participant took too long on a
-// third-party sign-in and the stale sweep finalised it). Reuses the ended-early
-// screen's overlay + card so it matches the recorder's visual language exactly,
-// but renders a single calm, honest message with no actions: the test is over,
-// there is nothing to resume. Copy does not over-promise: it says earlier
-// responses were saved, which is true because the session was finalised
-// server-side, so any recording already uploaded is intact.
+// Resume found the session already closed (409/410 on adopt): one calm message, no actions. Earlier uploads were
+// finalised server-side, so "your earlier responses were saved" is true.
 export function showSessionEndedScreen(root: ShadowRoot): void {
 	// Don't stack a second overlay if a thanks/ended screen is already up.
 	if (root.querySelector('.thanks')) return
@@ -1153,8 +1156,7 @@ export function showSessionEndedScreen(root: ShadowRoot): void {
 	root.appendChild(overlay)
 }
 
-// Builds the verified-checks list. `done` rows get the green tick; an unfinished
-// tasks row (ended-early) gets the hollow todo dot.
+// Verified-checks list: `done` rows get the green tick, an unfinished tasks row the hollow dot.
 function checksList(rows: Array<{ label: string; done: boolean; muted?: boolean }>): string {
 	const items = rows
 		.map(r => {
@@ -1176,8 +1178,10 @@ function renderComplete(card: HTMLElement, opts: ThanksOptions): void {
 	const head = document.createElement('div')
 	head.className = 'head'
 	const lede = reward
-		? `We have your recording. Confirm where to send your ${escapeHtml(reward)} and the team will review it shortly.`
-		: 'We have your recording. Thanks for taking the time to walk us through it.'
+		? opts.survey
+			? `We have your recording. One quick question, then confirm where to send your ${escapeHtml(reward)}.`
+			: `We have your recording. Confirm where to send your ${escapeHtml(reward)} and the team will review it shortly.`
+		: `We have your recording. ${opts.survey ? 'One quick question before you go.' : 'Thanks for taking the time to walk us through it.'}`
 	head.innerHTML = `
 		<div class="check ok" aria-hidden="true">${TICK_ICON_SVG}</div>
 		<h2>You're done.</h2>
@@ -1195,18 +1199,13 @@ function renderComplete(card: HTMLElement, opts: ThanksOptions): void {
 	`
 	card.appendChild(head)
 
-	// If we have no payment data (older server) skip payout entirely and go
-	// straight to the wrap-up note.
-	if (!payment) {
-		appendNoteSection(card, opts, 'Your session was saved. Anything you would add?')
-		return
-	}
-
-	renderPayout(card, opts, reward, defaultEmail)
+	// The survey sits before the payout and replaces the wrap-up note; no payment data (older server) skips the payout.
+	if (opts.survey) appendSurveySection(card, opts, opts.survey)
+	if (payment) renderPayout(card, opts, reward, defaultEmail)
+	else if (!opts.survey) appendNoteSection(card, opts, 'Your session was saved. Anything you would add?')
 }
 
-// Payout capture: one-tap default to the sign-up email, with a quieter expander
-// to use a different email. Progressive disclosure (the default path is not a form).
+// Payout capture: one-tap default to the sign-up email, a quieter expander for a different one.
 function renderPayout(card: HTMLElement, opts: ThanksOptions, reward: string | null, defaultEmail: string | null): void {
 	const wrap = document.createElement('div')
 	wrap.className = 'payout'
@@ -1247,7 +1246,11 @@ function renderPayout(card: HTMLElement, opts: ThanksOptions, reward: string | n
 			? `${reward ? `${reward} is` : "Your reward is"} set to go to ${confirmedTo}.`
 			: 'Your reward is on its way.'
 		const note = ok ? sentMsg : `${sentMsg} (We will retry sending the details.)`
-		appendNoteSection(card, opts, `${note} Anything you would add before you go?`)
+		if (!opts.survey) return appendNoteSection(card, opts, `${note} Anything you would add before you go?`)
+		const end = document.createElement('p')
+		end.className = 'end-sent'
+		end.textContent = `${note} You're all set.`
+		card.appendChild(end)
 	}
 
 	// One-tap default path.
@@ -1343,9 +1346,7 @@ function renderEndedEarly(card: HTMLElement, opts: ThanksOptions): void {
 	})
 }
 
-// The wrap-up note section, shared by the complete path (after payout) and the
-// older-server fallback. Mirrors the prior behaviour: Cmd/Ctrl+Enter to send,
-// retry on failure, skip allowed.
+// Wrap-up note when there is no survey: Cmd/Ctrl+Enter to send, retry on failure, skip allowed.
 function appendNoteSection(card: HTMLElement, opts: ThanksOptions, prompt: string): void {
 	const section = document.createElement('div')
 	section.className = 'note-section'
@@ -1389,7 +1390,6 @@ function appendNoteSection(card: HTMLElement, opts: ThanksOptions, prompt: strin
 		err.className = ERROR_CLASS
 		err.textContent = message
 		err.setAttribute('role', 'alert')
-		err.style.cssText = 'margin:10px 0 0;font-size:12.5px;color:#b91c1c;text-align:center;'
 		form.appendChild(err)
 	}
 
