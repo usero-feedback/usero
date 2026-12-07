@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.8.3
+
+Patch. Two fixes in the user test finish card. A test with no reward no longer asks "Where should we send your reward?": the payout block shows only when the server sends a reward, and the server now sends no payment block at all for a qualified session on an unpaid test, so 1.8.2 and older drop the payout too. A held session on an unpaid test still gets the ended-early screen. The tasks row now reads the server's `tasksDone` instead of always saying "All N tasks completed": all done keeps the green row, some done reads "1 of 3 tasks ticked", and none counted reads "3 tasks sent for review", both with a hollow dot and muted text after the verified rows. Sizes vs 1.8.2, minified gzip: `plugins/user-test` -11 B (.js, 19,592 to 19,581) and -9 B (.cjs), every other entry unchanged. The submit path is unchanged.
+
+`npm run perf` medians (5 runs, 250 ms latency, 4x CPU). recordLongTask is up on the 1.8.2 entry because the machine was busy: published 1.8.2 measured 258 ms (live) and 240 ms (resume) back to back on the same machine.
+
+| Scenario | clickToPost | clickToSuccess | longTaskToSuccess | recordLongTask | linked |
+| --- | --- | --- | --- | --- | --- |
+| live | 41 ms | 348 ms | 53 ms | 262 ms | 5/5 |
+| snapshot | 8 ms | 302 ms | 0 ms | | 5/5 |
+| ask | 9 ms | 303 ms | 0 ms | | 5/5 |
+| resume | 23 ms | 328 ms | 0 ms | 256 ms | 5/5 |
+
 ## 1.8.2
 
 Patch. Post-test survey in the user test finish card. When a test has a survey question (NPS 0 to 10 by default on new tests, ease 1 to 7 or satisfaction 1 to 5), the finish card asks it above the payout: one tap on a number saves the score, then a "why" box replaces the wrap-up note. A click or tap saves at once, arrow-key moves wait 350 ms, and a pending save is sent on pagehide, so a quick exit keeps the score. The answer carries the survey form id the session started with, so a test owner switching the question mid-session cannot misfile it. The survey never holds up the payout, a failed save shows an inline retry, the scale is a radiogroup with arrow keys, and 0 to 10 wraps to two rows of 44 px targets on touch screens. The finish card also follows OS dark mode now. Tests with the survey off, and older SDK versions, show the end-of-test note as before. Size budgets now measure what customers ship: each file is minified with esbuild in memory, then gzipped (the published dist is unchanged), and `scripts/size-baseline.json` holds sizes in that measure. Sizes vs 1.8.1, minified gzip: `plugins/user-test` +2,464 B (.js, 17,128 to 19,592) and +2,531 B (.cjs), every other entry within 4 B. The submit path is unchanged.

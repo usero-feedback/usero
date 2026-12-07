@@ -447,7 +447,7 @@ export function buildIndicator(host: HTMLElement, store: RecorderStore, callback
 		.thanks .checks .ic.done { background: var(--ok-chip); color: var(--ok); }
 		.thanks .checks .ic.todo { background: var(--soft); color: var(--t6); box-shadow: inset 0 0 0 1px var(--edge); }
 		.thanks .checks .ic svg { width: 12px; height: 12px; }
-		.thanks .checks li.muted-row { color: var(--t5); }
+		.thanks .checks .todo + span { color: var(--t5); }
 
 		/* Payout block (complete) */
 		.thanks .payout { margin-top: 20px; }
@@ -1096,12 +1096,7 @@ export function closeNotePopover(store: RecorderStore): void {
 
 // Escape before innerHTML: the payout email comes from our DB but started as participant input.
 function escapeHtml(value: string): string {
-	return value
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;')
-		.replace(/'/g, '&#39;')
+	return value.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 }
 
 function isValidEmail(value: string): boolean {
@@ -1156,14 +1151,15 @@ export function showSessionEndedScreen(root: ShadowRoot): void {
 	root.appendChild(overlay)
 }
 
-// Verified-checks list: `done` rows get the green tick, an unfinished tasks row the hollow dot.
-function checksList(rows: Array<{ label: string; done: boolean; muted?: boolean }>): string {
+interface CheckRow { label: string; done: boolean }
+
+// Verified-checks list: `done` rows get the green tick, a pending row the hollow dot and muted text.
+function checksList(rows: CheckRow[]): string {
 	const items = rows
 		.map(r => {
 			const icClass = r.done ? 'ic done' : 'ic todo'
 			const icon = r.done ? TICK_SM_SVG : ''
-			const liClass = r.muted ? ' class="muted-row"' : ''
-			return `<li${liClass}><span class="${icClass}" aria-hidden="true">${icon}</span><span>${escapeHtml(r.label)}</span></li>`
+			return `<li><span class="${icClass}" aria-hidden="true">${icon}</span><span>${escapeHtml(r.label)}</span></li>`
 		})
 		.join('')
 	return `<ul class="checks">${items}</ul>`
@@ -1172,8 +1168,15 @@ function checksList(rows: Array<{ label: string; done: boolean; muted?: boolean 
 function renderComplete(card: HTMLElement, opts: ThanksOptions): void {
 	const payment = opts.payment
 	const reward = payment?.reward ?? null
-	const defaultEmail = payment?.payoutEmail ?? null
-	const tasksTotal = payment?.tasksTotal ?? 0
+	const total = payment?.tasksTotal ?? 0
+	const done = payment?.tasksDone ?? 0
+	const rows: CheckRow[] = [
+		{ label: 'Voice recording captured', done: true },
+		{ label: 'Screen replay uploaded', done: true },
+	]
+	// Only claim tasks the server counted; otherwise a quiet, pending row after the verified ones.
+	if (total && done >= total) rows.unshift({ label: total === 1 ? '1 task completed' : `All ${total} tasks completed`, done: true })
+	else if (total) rows.push({ label: done ? `${done} of ${total} tasks ticked` : `${total} task${total === 1 ? '' : 's'} sent for review`, done: false })
 
 	const head = document.createElement('div')
 	head.className = 'head'
@@ -1186,37 +1189,28 @@ function renderComplete(card: HTMLElement, opts: ThanksOptions): void {
 		<div class="check ok" aria-hidden="true">${TICK_ICON_SVG}</div>
 		<h2>You're done.</h2>
 		<p class="lede">${lede}</p>
-		${tasksTotal > 0
-			? checksList([
-					{ label: tasksTotal === 1 ? '1 task completed' : `All ${tasksTotal} tasks completed`, done: true },
-					{ label: 'Voice recording captured', done: true },
-					{ label: 'Screen replay uploaded', done: true },
-				])
-			: checksList([
-					{ label: 'Voice recording captured', done: true },
-					{ label: 'Screen replay uploaded', done: true },
-				])}
+		${checksList(rows)}
 	`
 	card.appendChild(head)
 
-	// The survey sits before the payout and replaces the wrap-up note; no payment data (older server) skips the payout.
+	// The survey sits before the payout and replaces the wrap-up note; no reward (unpaid test, older server) means no payout.
 	if (opts.survey) appendSurveySection(card, opts, opts.survey)
-	if (payment) renderPayout(card, opts, reward, defaultEmail)
+	if (reward) renderPayout(card, opts, reward, payment?.payoutEmail ?? null)
 	else if (!opts.survey) appendNoteSection(card, opts, 'Your session was saved. Anything you would add?')
 }
 
 // Payout capture: one-tap default to the sign-up email, a quieter expander for a different one.
-function renderPayout(card: HTMLElement, opts: ThanksOptions, reward: string | null, defaultEmail: string | null): void {
+function renderPayout(card: HTMLElement, opts: ThanksOptions, reward: string, defaultEmail: string | null): void {
 	const wrap = document.createElement('div')
 	wrap.className = 'payout'
 
-	const rewardLabel = reward ?? 'my reward'
 	const haveDefault = !!defaultEmail && isValidEmail(defaultEmail)
+	const amount = escapeHtml(reward)
 
 	wrap.innerHTML = `
-		<p class="payout-q">Where should we send ${escapeHtml(reward ?? 'your reward')}?</p>
+		<p class="payout-q">Where should we send ${amount}?</p>
 		<button type="button" class="pay-primary" ${haveDefault ? '' : 'hidden'}>
-			Send <span class="amt">${escapeHtml(rewardLabel)}</span>${haveDefault ? ` to ${escapeHtml(defaultEmail as string)}` : ''}
+			Send <span class="amt">${amount}</span>${haveDefault ? ` to ${escapeHtml(defaultEmail ?? '')}` : ''}
 		</button>
 		<button type="button" class="pay-alt">${haveDefault ? 'Use a different email' : 'Add your payout email'}</button>
 		<div class="pay-edit" ${haveDefault ? 'hidden' : ''}>
@@ -1241,10 +1235,8 @@ function renderPayout(card: HTMLElement, opts: ThanksOptions, reward: string | n
 		// Whatever the network outcome, the session is payable (server defaults to
 		// the sign-up email). Move the participant forward rather than trapping them.
 		wrap.remove()
-		const confirmedTo = destination ?? defaultEmail
-		const sentMsg = confirmedTo
-			? `${reward ? `${reward} is` : "Your reward is"} set to go to ${confirmedTo}.`
-			: 'Your reward is on its way.'
+		// The one-tap button only shows with a default email, so there is always an address here.
+		const sentMsg = `${reward} is set to go to ${destination ?? defaultEmail}.`
 		const note = ok ? sentMsg : `${sentMsg} (We will retry sending the details.)`
 		if (!opts.survey) return appendNoteSection(card, opts, `${note} Anything you would add before you go?`)
 		const end = document.createElement('p')
@@ -1267,7 +1259,7 @@ function renderPayout(card: HTMLElement, opts: ThanksOptions, reward: string | n
 			btn.type = 'button'
 			btn.className = 'pay-primary pay-confirm'
 			btn.style.marginTop = '12px'
-			btn.textContent = reward ? `Send ${reward} here` : 'Use this email'
+			btn.textContent = `Send ${reward} here`
 			editBox.appendChild(btn)
 			btn.addEventListener('click', () => void submitEmail())
 		}

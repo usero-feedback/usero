@@ -8,6 +8,7 @@ export default defineConfig({
 		identity: 'src/identity.ts',
 		'user-test-survey': 'src/plugins/user-test/survey.ts',
 		'user-test-session': 'src/plugins/user-test/session.ts',
+		'user-test-ui': 'src/plugins/user-test/ui.ts',
 	},
 	outDir: 'dist-test',
 	format: ['esm'],

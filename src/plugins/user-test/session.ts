@@ -276,15 +276,18 @@ export function parsePaymentSummary(raw: unknown): PaymentSummary | null {
 		qualified?: unknown
 		reward?: unknown
 		payoutEmail?: unknown
+		tasksDone?: unknown
 		tasksTotal?: unknown
 		exit?: unknown
 	}
 	if (typeof p.qualified !== 'boolean') return null
+	const count = (v: unknown): number => (typeof v === 'number' ? v : 0)
 	return {
 		qualified: p.qualified,
 		reward: typeof p.reward === 'string' ? p.reward : null,
 		payoutEmail: typeof p.payoutEmail === 'string' ? p.payoutEmail : null,
-		tasksTotal: typeof p.tasksTotal === 'number' ? p.tasksTotal : 0,
+		tasksDone: count(p.tasksDone),
+		tasksTotal: count(p.tasksTotal),
 		exit: parseEndedEarlyCopy(p.exit),
 	}
 }
