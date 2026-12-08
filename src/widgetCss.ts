@@ -4,13 +4,7 @@
 // Vanilla entry injects it inside a shadow root, so host page styles
 // can't bleed in and our class names can't collide with the host.
 
-import { getButtonColors, getGradientEnd } from './colorUtils'
-import {
-	EMOJI_BACKGROUNDS,
-	WIDGET_CSS_VARIABLES,
-	type WidgetTheme,
-	type WidgetThemeColor,
-} from './types'
+import { EMOJI_BACKGROUNDS } from './types'
 
 const RATING_BACKGROUNDS_CSS = ([1, 2, 3, 4] as const)
 	.map(r => `.fb-ec--r${r}{background:${EMOJI_BACKGROUNDS[r]}}`)
@@ -73,7 +67,6 @@ export const FEEDBACK_CSS = `
 .fb-el {
   font-size: 13px;
   font-weight: 600;
-  color: currentColor;
   line-height: 1.2;
 }
 
@@ -118,7 +111,6 @@ export const FEEDBACK_CSS = `
 
 .fb-sub--dis {
   cursor: not-allowed;
-  opacity: 0.5;
 }
 
 .fb-spin {
@@ -177,10 +169,6 @@ export const FEEDBACK_CSS = `
   text-align: right;
 }
 
-.fb-charcount--low {
-  color: #dc2626;
-}
-
 .fb-email {
   display: flex;
   flex-direction: column;
@@ -212,6 +200,15 @@ export const FEEDBACK_CSS = `
   box-sizing: border-box;
 }
 
+.fb-btn,
+.fb-backdrop,
+.fb-pnl-base {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  box-sizing: border-box;
+}
+
 .fb-btn {
   position: fixed;
   width: 50px;
@@ -224,37 +221,37 @@ export const FEEDBACK_CSS = `
   font-size: 18px;
   transition: all 300ms cubic-bezier(0.68, -0.55, 0.265, 1.55);
   z-index: 9998;
-  color: #ffffff;
-  top: 50%;
+  /* Below mid-screen on portrait screens, where form fields sit. */
+  top: max(50%, 100vh - 50vw);
   transform: translateY(-50%);
-  box-shadow: 0 4px 15px rgba(37, 99, 235, 0.3);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  box-sizing: border-box;
 }
 
+/* The tab is half off-screen, so its icon sits in the visible half. */
 .fb-btn--right {
-  right: -25px;
+  right: -22px;
   border-radius: 40px 0 0 40px;
-  padding-right: 8px;
+  padding-right: 22px;
   box-shadow: -4px 0 15px rgba(37, 99, 235, 0.3);
 }
 
 .fb-btn--left {
-  left: -25px;
+  left: -22px;
   border-radius: 0 40px 40px 0;
-  padding-left: 8px;
+  padding-left: 22px;
   box-shadow: 4px 0 15px rgba(37, 99, 235, 0.3);
 }
 
+.fb-btn--right:hover,
 .fb-btn--right.fb-btn--open {
   right: -15px;
-  transform: translateY(-50%) scale(1.05);
 }
 
+.fb-btn--left:hover,
 .fb-btn--left.fb-btn--open {
   left: -15px;
+}
+
+.fb-btn--open {
   transform: translateY(-50%) scale(1.05);
 }
 
@@ -306,10 +303,6 @@ export const FEEDBACK_CSS = `
   transition: opacity 300ms ease;
   z-index: 9999;
   backdrop-filter: blur(8px);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  box-sizing: border-box;
 }
 
 .fb-pnl-base {
@@ -326,18 +319,12 @@ export const FEEDBACK_CSS = `
   flex-direction: column;
   overflow: hidden;
   border-radius: 16px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  box-sizing: border-box;
 }
 
+.fb-pnl--open { transform: none; }
 .fb-pnl--right { right: 0; }
-.fb-pnl--right.fb-pnl--open { transform: translateX(0px); }
 .fb-pnl--right.fb-pnl--closed { transform: translateX(100%); }
-
 .fb-pnl--left { left: 0; }
-.fb-pnl--left.fb-pnl--open { transform: translateX(0px); }
 .fb-pnl--left.fb-pnl--closed { transform: translateX(-100%); }
 
 .fb-close-btn {
@@ -502,34 +489,6 @@ export const FEEDBACK_CSS = `
   .fb-sub { padding: 12px 20px !important; font-size: 16px !important; }
 }
 ` + RATING_BACKGROUNDS_CSS
-
-// Strips characters that could close the declaration or the rule.
-function cssValue(value: string): string {
-	return value.replace(/[;{}<>]/g, '')
-}
-
-// `:host` rule with the resolved theme as --usero-* variables. A page rule on
-// [data-usero-widget] beats :host, so customers override without !important.
-// --usero-primary-end is derived from --usero-primary where relative colours
-// are supported, so overriding the primary also moves the gradient.
-export function buildThemeVariablesCss(theme: WidgetTheme): string {
-	const decls = (Object.keys(WIDGET_CSS_VARIABLES) as Array<WidgetThemeColor>)
-		.map(key => `  ${WIDGET_CSS_VARIABLES[key]}: ${cssValue(theme[key])};`)
-		.join('\n')
-	const button = getButtonColors(theme.primary, theme.buttonStyle)
-	return `:host {
-${decls}
-  --usero-primary-end: ${cssValue(getGradientEnd(theme.primary))};
-  --usero-button-background: ${button.background};
-  --usero-button-text: ${button.color};
-}
-@supports (color: rgb(from red r g b)) {
-  :host {
-    --usero-primary-end: rgb(from var(--usero-primary) max(0, r - 60) min(255, g + 40) min(255, b + 20));
-  }
-}
-`
-}
 
 export function injectFeedbackCSS(): void {
 	if (typeof document === 'undefined') return

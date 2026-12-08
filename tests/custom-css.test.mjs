@@ -286,3 +286,12 @@ test('theme values cannot break out of the :host rule', () => {
 	assert.ok(!css.includes('body { display'), 'braces and semicolons stripped')
 	handle.destroy()
 })
+
+test('share-email label says why and who sees the address', () => {
+	const { handle, root } = mount({ clientId: 'client_css_email_label' })
+	const panel = root.children.find(c => c.getAttribute('part') === 'panel')
+	handle.open()
+	assert.match(panel.innerHTML, /<span>Share my email so this site's team can reply<\/span>/)
+	assert.ok(!/data-role="share-email"[^>]*aria-label/.test(panel.innerHTML), 'visible label is the accessible name')
+	handle.destroy()
+})

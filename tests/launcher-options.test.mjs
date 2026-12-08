@@ -108,7 +108,7 @@ test("launcherType 'tab' is the default edge tab, icon only", () => {
 	const { handle, button } = mount({})
 	assert.ok(button.className.includes('fb-btn--right'), 'default position class')
 	assert.ok(!button.className.includes('fb-btn--pill'), 'tab must not get the pill class')
-	assert.equal(button.innerHTML, '', 'tab renders no label')
+	assert.equal(button.innerHTML, '<span aria-hidden="true">💬</span>', 'tab shows the default icon, no label')
 	assert.equal(button.style.display, '', 'tab is visible')
 	assert.equal(button.getAttribute('aria-label'), 'Open feedback')
 	handle.destroy()
@@ -181,15 +181,19 @@ test('launcherIcon replaces the emoji, and an empty string removes it', () => {
 	bare.handle.destroy()
 })
 
-test('launcherIcon is HTML-escaped and ignored by the tab launcher', () => {
+test('launcherIcon is HTML-escaped and shown on the tab launcher', () => {
 	const escaped = mount({ launcherType: 'button', launcherIcon: '<b>!</b>' })
 	assert.ok(!escaped.button.innerHTML.includes('<b>'))
 	assert.ok(escaped.button.innerHTML.includes('&lt;b&gt;!&lt;/b&gt;'))
 	escaped.handle.destroy()
 
 	const tab = mount({ launcherIcon: '🐛' })
-	assert.equal(tab.button.innerHTML, '')
+	assert.equal(tab.button.innerHTML, '<span aria-hidden="true">🐛</span>')
 	tab.handle.destroy()
+
+	const bareTab = mount({ launcherIcon: '' })
+	assert.equal(bareTab.button.innerHTML, '')
+	bareTab.handle.destroy()
 })
 
 test('update() hot-swaps the launcher icon', () => {

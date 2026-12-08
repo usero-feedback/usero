@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.9.1
+
+Patch. Two fixes from the round 1 user tests. The default side tab was a blank blue half circle that sat mid-screen, and at 390 px it covered the right end of a signup form's Password field. The tab now shows `launcherIcon` (default 💬, `''` for none) in its visible part, which grows from 25 px to 28 px, slides out to 35 px on hover, and on portrait screens sits lower (`top: max(50%, 100vh - 50vw)`, about 77% down a 390x844 phone) so it clears mid-screen form fields. Desktop and landscape keep it at mid-height. The `'button'` and `'none'` launchers are unchanged. The email checkbox now reads "Share my email so this site's team can reply" instead of "Share my email", so people know why it is there and who gets the address, and it drops `aria-label="Share email"` so screen readers announce the visible text. The email placeholder is now "you@example.com". To stay within budget, four dead CSS declarations were removed (rules always overridden later), the launcher, backdrop and panel share one font rule, and the panel's open transform is one rule. The theme variables builder moved to its own module. Sizes vs 1.9.0, minified gzip: `vanilla` +11 B (.js) and +1 B (.cjs), `react` +6 B and +2 B, `usero.iife.js` +6 B (4 B headroom), every other entry within 1 B. The submit path is unchanged.
+
+`npm run perf` medians (5 runs, 250 ms latency, 4x CPU).
+
+| Scenario | clickToPost | clickToSuccess | longTaskToSuccess | recordLongTask | linked |
+| --- | --- | --- | --- | --- | --- |
+| live | 15 ms | 304 ms | 0 ms | 124 ms | 5/5 |
+| snapshot | 5 ms | 287 ms | 0 ms | | 5/5 |
+| ask | 6 ms | 288 ms | 0 ms | | 5/5 |
+| resume | 11 ms | 299 ms | 0 ms | 121 ms | 5/5 |
+
 ## 1.9.0
 
 Minor. New server-only subpath `@usero/sdk/shopify` for Shopify app developers. `shopifyUninstalled({ shop, payload, key })` goes in the `app/uninstalled` webhook handler and `shopifyRedact({ shop, key })` in the `shop/redact` handler; both POST to `/api/shopify/events` with the `usk_` server key from the Shopify app card, so Usero can email an uninstall report (the shop's last replays, feedback and review) and delete a shop's data when Shopify asks. Only `name`, `plan_name` and `country_code` are read from the webhook payload, trimmed and capped to what the endpoint accepts, so the merchant's email, phone and address never leave the developer's server. Both resolve within 1.5 s and never throw, so the handler still answers Shopify with a 200: they return `{ ok, status?, error? }` and log a `[usero]` warning on a 401, 429, other refusal, timeout or network error, warn once and send nothing when the key is missing, and skip a shop that is not `<handle>.myshopify.com`. `apiUrl` overrides `https://usero.io`. The helpers use only `fetch`, so they run on Node 18+ and Workers. Session replay now also drops Shopify's `session` and `hmac` launch params from recorded page hrefs, next to `id_token` (`shop` and `host` stay, they name the merchant); the server already strips them for older versions. Sizes vs 1.8.3, minified gzip: `shopify` new at 1,219 B (.js) and 1,306 B (.cjs) with budgets of 1,300 and 1,400; `replay`, `replay/react` and `plugins/session-replay` +19 to +22 B; every other entry unchanged. The submit path is unchanged. Includes the 1.8.3 user test finish card fixes.

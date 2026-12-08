@@ -34,7 +34,8 @@ import {
 	type WidgetTheme,
 } from './types'
 import { validateFeedbackSubmission } from './validation'
-import { buildThemeVariablesCss, FEEDBACK_CSS } from './widgetCss'
+import { buildThemeVariablesCss } from './themeVariablesCss'
+import { FEEDBACK_CSS } from './widgetCss'
 
 export {
 	DARK_THEME,
@@ -605,9 +606,7 @@ export function initUseroFeedbackWidget(
 		buttonEl.type = 'button'
 		buttonEl.innerHTML = isOpen
 			? `<span style="font-size:20px;">✕</span>`
-			: isPill
-				? `${launcherIcon === '' ? '' : `<span aria-hidden="true">${escapeHtml(launcherIcon)}</span>`}<span class="fb-btn-lbl">${escapeHtml(label)}</span>`
-				: ''
+			: `${launcherIcon === '' ? '' : `<span aria-hidden="true">${escapeHtml(launcherIcon)}</span>`}${isPill ? `<span class="fb-btn-lbl">${escapeHtml(label)}</span>` : ''}`
 		// 'none' hides the launcher only; the panel, plugins, and the
 		// handle's open()/close() keep working so a host can drive the
 		// widget from its own UI. Hidden rather than unmounted so no
@@ -662,12 +661,12 @@ export function initUseroFeedbackWidget(
 			? `
 				<div class="fb-email">
 					<label class="fb-email-lbl" part="email-toggle">
-						<input type="checkbox" class="fb-email-cb" data-role="share-email" ${shareEmail ? 'checked' : ''} aria-label="Share email" />
-						<span>Share my email</span>
+						<input type="checkbox" class="fb-email-cb" data-role="share-email" ${shareEmail ? 'checked' : ''} />
+						<span>Share my email so this site's team can reply</span>
 					</label>
 					${
 						shareEmail
-							? `<input type="email" class="fb-email-inp" data-role="email-input" value="${escapeHtml(userEmail)}" placeholder="your.email@example.com" aria-label="Email" maxlength="254" autocomplete="email" part="email" />`
+							? `<input type="email" class="fb-email-inp" data-role="email-input" value="${escapeHtml(userEmail)}" placeholder="you@example.com" aria-label="Email" maxlength="254" autocomplete="email" part="email" />`
 							: ''
 					}
 				</div>
