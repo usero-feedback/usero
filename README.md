@@ -82,7 +82,7 @@ initUseroFeedbackWidget({
 
 | Option                 | Type                          | Default                                       | Description                                |
 | ---------------------- | ----------------------------- | --------------------------------------------- | ------------------------------------------ |
-| `clientId`             | `string`                      | required                                      | Your Usero client ID                       |
+| `clientId`             | `string`                      | required                                      | Your Usero project ID                      |
 | `position`             | `'left' \| 'right'`           | `'right'`                                     | Which side of the viewport the tab sits on |
 | `theme`                | `Partial<WidgetTheme>`        | auto (OS color scheme, dark fallback)         | Override colors. Wins over auto-detection  |
 | `title`                | `string`                      | `'Share Feedback'`                            | Panel header                               |
