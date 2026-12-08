@@ -395,6 +395,35 @@ const params = new URLSearchParams({ 'field.Plan': 'Pro', email: 'ada@example.co
 const link = `https://usero.io/b/acme/submit?${params}`
 ```
 
+## Shopify apps: uninstall reports
+
+If you build a Shopify app, two server-side lines tell Usero when a merchant uninstalls and when Shopify asks for a shop's data to be deleted. Usero then emails you that shop's last replays, its feedback and any review it left, on one merchant page.
+
+```ts
+// app/routes/webhooks.app.uninstalled.tsx (Shopify's React Router template)
+import { shopifyUninstalled } from '@usero/sdk/shopify'
+
+const { shop, payload } = await authenticate.webhook(request)
+await shopifyUninstalled({ shop, payload, key: process.env.USERO_SERVER_KEY })
+```
+
+```ts
+// app/routes/webhooks.shop.redact.tsx
+import { shopifyRedact } from '@usero/sdk/shopify'
+
+const { shop } = await authenticate.webhook(request)
+await shopifyRedact({ shop, key: process.env.USERO_SERVER_KEY })
+```
+
+The key (`usk_...`) comes from the Shopify app card on your Usero integrations page. Keep it on the server; never ship it to the browser.
+
+- Only `name`, `plan_name` and `country_code` are read from the webhook payload. The merchant's email, phone and address never leave your server.
+- Both resolve within 1.5 s and never throw, so your handler still answers Shopify with a 200. They return `{ ok, status?, error? }` and log a `[usero]` warning on a bad key (401), rate limit (429), timeout or network error. A missing key warns once and sends nothing.
+- `apiUrl` points them somewhere other than `https://usero.io`.
+- Server only (Node 18+, Cloudflare Workers, any runtime with `fetch`). This subpath is not part of the widget bundle.
+
+Other backends can POST the same JSON themselves. Contract and setup: https://usero.io/docs/integrations/shopify-app
+
 ## Plugins
 
 The widget has a tiny plugin API for opt-in features that would otherwise bloat the base bundle. Plugins live in subpath exports so the base widget stays small for everyone who doesn't use them. Session replay (above) is the flagship plugin; it doubles as a standalone recorder.

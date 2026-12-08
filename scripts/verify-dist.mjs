@@ -50,6 +50,9 @@ const GZIP_BUDGETS = {
 	'./dist/replay.js': 9507,
 	'./dist/replay/react.cjs': 10293,
 	'./dist/replay/react.js': 9496,
+	// Server-only Shopify webhook helpers (1.9.0), new entry, never in a browser bundle.
+	'./dist/shopify.cjs': 1400,
+	'./dist/shopify.js': 1300,
 	'./dist/usero.iife.js': 10859,
 	'./dist/vanilla.cjs': 11082,
 	'./dist/vanilla.js': 10683,

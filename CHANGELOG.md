@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.9.0
+
+Minor. New server-only subpath `@usero/sdk/shopify` for Shopify app developers. `shopifyUninstalled({ shop, payload, key })` goes in the `app/uninstalled` webhook handler and `shopifyRedact({ shop, key })` in the `shop/redact` handler; both POST to `/api/shopify/events` with the `usk_` server key from the Shopify app card, so Usero can email an uninstall report (the shop's last replays, feedback and review) and delete a shop's data when Shopify asks. Only `name`, `plan_name` and `country_code` are read from the webhook payload, trimmed and capped to what the endpoint accepts, so the merchant's email, phone and address never leave the developer's server. Both resolve within 1.5 s and never throw, so the handler still answers Shopify with a 200: they return `{ ok, status?, error? }` and log a `[usero]` warning on a 401, 429, other refusal, timeout or network error, warn once and send nothing when the key is missing, and skip a shop that is not `<handle>.myshopify.com`. `apiUrl` overrides `https://usero.io`. The helpers use only `fetch`, so they run on Node 18+ and Workers. Session replay now also drops Shopify's `session` and `hmac` launch params from recorded page hrefs, next to `id_token` (`shop` and `host` stay, they name the merchant); the server already strips them for older versions. Sizes vs 1.8.3, minified gzip: `shopify` new at 1,219 B (.js) and 1,306 B (.cjs) with budgets of 1,300 and 1,400; `replay`, `replay/react` and `plugins/session-replay` +19 to +22 B; every other entry unchanged. The submit path is unchanged. Includes the 1.8.3 user test finish card fixes.
+
+`npm run perf` medians (5 runs, 250 ms latency, 4x CPU), measured on the build that includes 1.8.3.
+
+| Scenario | clickToPost | clickToSuccess | longTaskToSuccess | recordLongTask | linked |
+| --- | --- | --- | --- | --- | --- |
+| live | 13 ms | 290 ms | 0 ms | 103 ms | 5/5 |
+| snapshot | 3 ms | 278 ms | 0 ms | | 5/5 |
+| ask | 4 ms | 281 ms | 0 ms | | 5/5 |
+| resume | 8 ms | 288 ms | 0 ms | 113 ms | 5/5 |
+
 ## 1.8.3
 
 Patch. Two fixes in the user test finish card. A test with no reward no longer asks "Where should we send your reward?": the payout block shows only when the server sends a reward, and the server now sends no payment block at all for a qualified session on an unpaid test, so 1.8.2 and older drop the payout too. A held session on an unpaid test still gets the ended-early screen. The tasks row now reads the server's `tasksDone` instead of always saying "All N tasks completed": all done keeps the green row, some done reads "1 of 3 tasks ticked", and none counted reads "3 tasks sent for review", both with a hollow dot and muted text after the verified rows. Sizes vs 1.8.2, minified gzip: `plugins/user-test` -11 B (.js, 19,592 to 19,581) and -9 B (.cjs), every other entry unchanged. The submit path is unchanged.

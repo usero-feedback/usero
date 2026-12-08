@@ -594,10 +594,13 @@ test('startUrlChangeTracking: emits an immediate url-change anchor on start', ()
 	stopUrlChangeTracking(store)
 })
 
-// Shopify embedded apps load with a session JWT in ?id_token=; it must never reach a recording.
-test('startUrlChangeTracking: strips the Shopify id_token from recorded hrefs', () => {
+// Shopify embedded apps load with a session JWT in ?id_token= plus session and hmac; none may reach a recording.
+test('startUrlChangeTracking: strips the Shopify id_token, session and hmac from recorded hrefs', () => {
 	const cases = [
-		['https://app.example/app?embedded=1&hmac=abc&id_token=eyJ.x.y&shop=d.myshopify.com', 'https://app.example/app?embedded=1&hmac=abc&shop=d.myshopify.com'],
+		['https://app.example/app?embedded=1&hmac=abc&id_token=eyJ.x.y&shop=d.myshopify.com', 'https://app.example/app?embedded=1&shop=d.myshopify.com'],
+		['https://app.example/app?hmac=a&host=aG9zdA&id_token=b&session=c&shop=d.myshopify.com&timestamp=1', 'https://app.example/app?host=aG9zdA&shop=d.myshopify.com&timestamp=1'],
+		['https://a.example/?session=s&hmac=h&id_token=t', 'https://a.example/'],
+		['https://a.example/?sessionId=1&hmacs=2', 'https://a.example/?sessionId=1&hmacs=2'],
 		['https://a.example/?id_token=x', 'https://a.example/'],
 		['https://a.example/?a=1&id_token=x', 'https://a.example/?a=1'],
 		['https://a.example/?id_token=x&a=1#h', 'https://a.example/?a=1#h'],

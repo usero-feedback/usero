@@ -61,7 +61,8 @@ export default defineConfig([
 	{
 		// board: boardUrl() on its own subpath ('@usero/sdk/board'). It shares this
 		// config so one DTS pass emits it; a separate config raced the clean.
-		entry: { vanilla: 'src/vanilla.ts', board: 'src/boardUrl.ts' },
+		// shopify: server-only webhook helpers ('@usero/sdk/shopify'), no DOM, never in the widget.
+		entry: { vanilla: 'src/vanilla.ts', board: 'src/boardUrl.ts', shopify: 'src/shopify.ts' },
 		format: ['esm', 'cjs'],
 		dts: true,
 		sourcemap: true,
