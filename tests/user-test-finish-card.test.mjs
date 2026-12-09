@@ -84,7 +84,7 @@ test('paid test asks where to send the reward', () => {
 test('all tasks done: the green "All N tasks completed" row leads', () => {
 	assert.deepEqual(rows(render(paid)), [
 		['done', 'All 3 tasks completed'],
-		['done', 'Voice recording captured'],
+		['done', 'Recording stopped and saved'],
 		['done', 'Screen replay uploaded'],
 	])
 	assert.deepEqual(rows(render({ ...paid, tasksDone: 1, tasksTotal: 1 }))[0], ['done', '1 task completed'])
@@ -102,7 +102,7 @@ test('none counted: never claims completion, says the tasks go for review', () =
 })
 
 test('no tasks: just the recording and replay rows', () => {
-	assert.deepEqual(rows(render({ ...paid, tasksDone: 0, tasksTotal: 0 })).map(([, l]) => l), ['Voice recording captured', 'Screen replay uploaded'])
+	assert.deepEqual(rows(render({ ...paid, tasksDone: 0, tasksTotal: 0 })).map(([, l]) => l), ['Recording stopped and saved', 'Screen replay uploaded'])
 })
 
 test('parsePaymentSummary reads tasksDone, defaulting to 0', () => {

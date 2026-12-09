@@ -13,12 +13,12 @@ import {
 	MIC_REACQUIRE_DEBOUNCE_MS,
 	type PendingChunk,
 	type RecorderStore,
-	SILENCE_FLOOR_DB,
 	SILENCE_POLL_MS,
-	SILENCE_RMS_DB_THRESHOLD,
 	SILENCE_SUSTAINED_MS,
 	type SilenceMonitor,
+	VOICE_RMS_DB_THRESHOLD,
 } from './shared'
+import { isStreamSilent, rmsDbFromSamples } from './silence'
 import { renderIndicatorState } from './ui'
 
 export function isMediaRecorderSupported(): boolean {
@@ -361,34 +361,11 @@ export function waitForUnmute(tracks: ReadonlyArray<MediaStreamTrack>, ms: numbe
 // in dBFS over a short window. The decision is a pure function so it can be
 // unit-tested without a real AudioContext.
 
-// Compute RMS in dBFS from normalized float time-domain samples (each in
-// [-1, 1], as produced by AnalyserNode.getFloatTimeDomainData). Returns a
-// finite dB value floored at SILENCE_FLOOR_DB so an all-zero window doesn't
-// yield -Infinity. Pure, no Web Audio needed: unit-tested directly.
-export function rmsDbFromSamples(samples: Float32Array | number[]): number {
-	const n = samples.length
-	if (n === 0) return SILENCE_FLOOR_DB
-	let sumSquares = 0
-	for (let i = 0; i < n; i += 1) {
-		const s = samples[i] ?? 0
-		sumSquares += s * s
-	}
-	const rms = Math.sqrt(sumSquares / n)
-	if (rms <= 0) return SILENCE_FLOOR_DB
-	const db = 20 * Math.log10(rms)
-	return db < SILENCE_FLOOR_DB ? SILENCE_FLOOR_DB : db
-}
+// The pure RMS and silence decision helpers live in silence.ts.
+export { isStreamSilent, rmsDbFromSamples } from './silence'
 
-// Pure silence decision. Accepts EITHER an already-computed RMS dB value (a
-// number) OR a sample window (array). True only when the level is at/below the
-// conservative silence threshold. A real voice, even a quiet one (-40 to
-// -50 dB), is comfortably above the line and returns false.
-export function isStreamSilent(input: number | Float32Array | number[]): boolean {
-	const rmsDb = typeof input === 'number' ? input : rmsDbFromSamples(input)
-	return rmsDb <= SILENCE_RMS_DB_THRESHOLD
-}
-
-export function startSilenceMonitor(stream: MediaStream, onChange: (silent: boolean) => void, logger: PluginContext['logger']): SilenceMonitor | null {
+// onVoice fires on each poll that hears speech, or that can't hear at all (suspended context), so idle never cuts a talker off.
+export function startSilenceMonitor(stream: MediaStream, onChange: (silent: boolean) => void, logger: PluginContext['logger'], onVoice?: () => void): SilenceMonitor | null {
 	const Ctor: typeof AudioContext | undefined =
 		typeof window !== 'undefined'
 			? (window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
@@ -439,16 +416,15 @@ export function startSilenceMonitor(stream: MediaStream, onChange: (silent: bool
 	let intervalId: ReturnType<typeof setInterval> | null = null
 
 	const tick = (): void => {
-		// A non-running context reads zeros, so treat it as unknown (not silent).
+		// A non-running context reads zeros, so treat it as unknown: not silent, and maybe talking.
 		let rawSilent = false
-		if (audioCtx.state === 'running') {
+		if (audioCtx.state !== 'running') onVoice?.()
+		else {
 			// getFloatTimeDomainData is widely supported; guard for older engines.
-			try {
-				analyser.getFloatTimeDomainData(buffer)
-			} catch {
-				return
-			}
-			rawSilent = isStreamSilent(buffer)
+			try { analyser.getFloatTimeDomainData(buffer) } catch { return }
+			const db = rmsDbFromSamples(buffer)
+			rawSilent = isStreamSilent(db)
+			if (db > VOICE_RMS_DB_THRESHOLD) onVoice?.()
 		}
 		const now = Date.now()
 		if (rawSilent !== lastRaw) {
@@ -480,13 +456,8 @@ export function startSilenceMonitor(stream: MediaStream, onChange: (silent: bool
 			} catch {
 				// nodes may already be torn down
 			}
-			// close() returns a promise; failures here are harmless (context may
-			// already be closing on page unload).
-			try {
-				void audioCtx.close()
-			} catch {
-				// ignore
-			}
+			// Harmless if it fails: the context may already be closing on page unload.
+			try { void audioCtx.close() } catch { /* ignore */ }
 		},
 	}
 }
@@ -672,6 +643,7 @@ export async function startRecording(store: RecorderStore, ctx: PluginContext): 
 			renderIndicatorState(store)
 		},
 		ctx.logger,
+		() => { store.lastActiveAt = Date.now() },
 	)
 	store.silenceMonitor = monitor
 	// Watch for mid-session mic death (Bluetooth profile flap, unplugged

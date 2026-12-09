@@ -3,10 +3,8 @@
 // tester-name lookup, and every SaaS network call (create / adopt / finalise /
 // payout / notes). No DOM here. Pure data + fetch.
 
-import { isValidSdkSessionId } from '../../identity'
+import { ACTIVE_SESSION_STORAGE_KEY } from './gate'
 import {
-	ACTIVE_SESSION_MAX_AGE_MS,
-	ACTIVE_SESSION_STORAGE_KEY,
 	type ActiveSessionState,
 	type AdoptResult,
 	type EndedEarlyCopy,
@@ -16,7 +14,6 @@ import {
 	type MutedSegment,
 	type PaymentSummary,
 	type PostNoteResult,
-	RESUME_MAX_IDLE_MS,
 	type RecorderStore,
 	TESTER_NAME_STORAGE_KEY,
 	type UserTestSurveyAnswer,
@@ -24,93 +21,14 @@ import {
 	type UserTestTask,
 } from './shared'
 
-export function parseActiveSession(raw: unknown): ActiveSessionState | null {
-	if (typeof raw !== 'object' || raw === null) return null
-	const s = raw as {
-		slug?: unknown
-		sessionId?: unknown
-		nextChunkIndex?: unknown
-		startedAt?: unknown
-		status?: unknown
-		sdkSessionId?: unknown
-		pausedAt?: unknown
-		audioStartedAt?: unknown
-		replayStartedAt?: unknown
-	}
-	if (typeof s.slug !== 'string' || !s.slug) return null
-	if (typeof s.sessionId !== 'string' || !s.sessionId) return null
-	if (typeof s.nextChunkIndex !== 'number' || !Number.isInteger(s.nextChunkIndex) || s.nextChunkIndex < 0) return null
-	if (typeof s.startedAt !== 'number' || !Number.isFinite(s.startedAt)) return null
-	const status = s.status === 'paused' ? 'paused' : 'active'
-	const result: ActiveSessionState = {
-		slug: s.slug,
-		sessionId: s.sessionId,
-		nextChunkIndex: s.nextChunkIndex,
-		startedAt: s.startedAt,
-		status,
-	}
-	// Loose sanity filter, same shape the core uses for the id. A bad value is
-	// dropped (resume still works for audio, only the replay link is at risk).
-	if (typeof s.sdkSessionId === 'string' && isValidSdkSessionId(s.sdkSessionId)) {
-		result.sdkSessionId = s.sdkSessionId
-	}
-	if (typeof s.pausedAt === 'number' && Number.isFinite(s.pausedAt)) {
-		result.pausedAt = s.pausedAt
-	}
-	if (typeof s.audioStartedAt === 'number' && Number.isFinite(s.audioStartedAt)) {
-		result.audioStartedAt = s.audioStartedAt
-	}
-	if (typeof s.replayStartedAt === 'number' && Number.isFinite(s.replayStartedAt)) {
-		result.replayStartedAt = s.replayStartedAt
-	}
-	return result
-}
-
-// Read the persisted active session for this origin, or null when absent,
-// unparseable, or stale (> ACTIVE_SESSION_MAX_AGE_MS). Storage access is wrapped
-// because localStorage can throw in sandboxed iframes / lockdown modes; a throw
-// must never break the plugin (we just don't resume).
-export function readActiveSession(): ActiveSessionState | null {
-	try {
-		const raw = window.localStorage?.getItem(ACTIVE_SESSION_STORAGE_KEY)
-		if (!raw) return null
-		const parsed = parseActiveSession(JSON.parse(raw))
-		if (!parsed) return null
-		if (Date.now() - parsed.startedAt > ACTIVE_SESSION_MAX_AGE_MS) {
-			clearActiveSession()
-			return null
-		}
-		// Idle gate: a paused session (the page hid mid-test) is only resumable
-		// for RESUME_MAX_IDLE_MS after the pause. Beyond that, treat the test as
-		// abandoned so an unrelated return to this origin (within the 2h
-		// startedAt cap, which never refreshes) can't silently re-adopt it and
-		// re-acquire the mic. startedAt stays the duration anchor; pausedAt is the
-		// idle clock.
-		if (parsed.status === 'paused' && typeof parsed.pausedAt === 'number') {
-			if (Date.now() - parsed.pausedAt > RESUME_MAX_IDLE_MS) {
-				clearActiveSession()
-				return null
-			}
-		}
-		return parsed
-	} catch {
-		return null
-	}
-}
+// The resume-pointer reads live in gate.ts so the plugin entry can check for a test without loading this module.
+export { clearActiveSession, getTestSlug, parseActiveSession, readActiveSession } from './gate'
 
 export function writeActiveSession(state: ActiveSessionState): void {
 	try {
 		window.localStorage?.setItem(ACTIVE_SESSION_STORAGE_KEY, JSON.stringify(state))
 	} catch {
 		// Storage full / blocked: resume resilience is lost but recording continues.
-	}
-}
-
-export function clearActiveSession(): void {
-	try {
-		window.localStorage?.removeItem(ACTIVE_SESSION_STORAGE_KEY)
-	} catch {
-		// ignore
 	}
 }
 
@@ -128,6 +46,7 @@ export function persistActiveSession(store: RecorderStore, status: 'active' | 'p
 	if (store.sdkSessionId) state.sdkSessionId = store.sdkSessionId
 	if (store.audioStartedAt !== null) state.audioStartedAt = store.audioStartedAt
 	if (store.replayStartedAt !== null) state.replayStartedAt = store.replayStartedAt
+	if (store.taskIndex > 0) state.taskIndex = store.taskIndex
 	// Stamp pausedAt when the page hides mid-test so resume eligibility can be
 	// gated on idle time (see RESUME_MAX_IDLE_MS in readActiveSession). An
 	// 'active' write (recording start / chunk index advance) intentionally omits
@@ -163,20 +82,6 @@ export function getAdoptSessionId(): string | null {
 		const cleaned = raw.trim().slice(0, 64)
 		// Session ids are cuids: lowercase alphanumerics. Reject anything else.
 		if (!/^[a-z0-9]+$/i.test(cleaned)) return null
-		return cleaned
-	} catch {
-		return null
-	}
-}
-
-export function getTestSlug(queryParam: string): string | null {
-	if (typeof window === 'undefined' || typeof window.location === 'undefined') return null
-	try {
-		const params = new URLSearchParams(window.location.search)
-		const slug = params.get(queryParam)
-		if (!slug) return null
-		const cleaned = slug.trim().slice(0, 64)
-		if (!/^[a-z0-9-]+$/i.test(cleaned)) return null
 		return cleaned
 	} catch {
 		return null
@@ -323,7 +228,9 @@ export async function finaliseSession(
 		// test with no replay still finalises cleanly.
 		sdkSessionId?: string
 		replayOffsetMs?: number
+		completedTaskIds?: string[]
 	} = {},
+	retryDelaysMs: number[] = [1500, 4000],
 ): Promise<FinaliseResult> {
 	try {
 		const body: Record<string, unknown> = {
@@ -345,13 +252,17 @@ export async function finaliseSession(
 		if (typeof extras.replayOffsetMs === 'number') {
 			body.replayOffsetMs = Math.max(0, Math.round(extras.replayOffsetMs))
 		}
-		const res = await fetch(`${apiUrl.replace(/\/$/, '')}/api/user-test-sessions/${encodeURIComponent(sessionId)}/finalise`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(body),
-			keepalive: true,
-		})
-		if (!res.ok) return { ok: false, payment: null }
+		if (extras.completedTaskIds && extras.completedTaskIds.length > 0) body.completedTaskIds = extras.completedTaskIds
+		const url = `${apiUrl.replace(/\/$/, '')}/api/user-test-sessions/${encodeURIComponent(sessionId)}/finalise`
+		const init: RequestInit = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }
+		let res: Response | null = null
+		// Weak signal: retry a network error, 5xx, 408 or 429 a couple of times. The server is idempotent.
+		for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
+			if (attempt > 0) await new Promise(r => setTimeout(r, retryDelaysMs[attempt - 1]))
+			res = await fetch(url, init).catch(() => null)
+			if (res && (res.ok || (res.status < 500 && res.status !== 408 && res.status !== 429))) break
+		}
+		if (!res?.ok) return { ok: false, payment: null }
 		let payment: PaymentSummary | null = null
 		try {
 			const json = (await res.json()) as { payment?: unknown }

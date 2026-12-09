@@ -17,7 +17,7 @@ async function minifyCssLiteral(path: string, open: string): Promise<string> {
 	return source.slice(0, start) + open.slice(0, -1) + JSON.stringify(code.trim()) + source.slice(end + 1)
 }
 
-// FEEDBACK_CSS (widget) and the user-test recorder bar's stylesheet.
+// FEEDBACK_CSS (widget) and the user-test recorder's stylesheets.
 const minifyWidgetCss: Plugin = {
 	name: 'minify-widget-css',
 	setup(build) {
@@ -25,8 +25,12 @@ const minifyWidgetCss: Plugin = {
 			contents: await minifyCssLiteral(args.path, 'export const FEEDBACK_CSS = `'),
 			loader: 'ts',
 		}))
-		build.onLoad({ filter: /src[\\/]plugins[\\/]user-test[\\/]ui\.ts$/ }, async args => ({
-			contents: await minifyCssLiteral(args.path, 'style.textContent = `'),
+		build.onLoad({ filter: /src[\\/]plugins[\\/]user-test[\\/]bar-css\.ts$/ }, async args => ({
+			contents: await minifyCssLiteral(args.path, 'export const BAR_CSS = `'),
+			loader: 'ts',
+		}))
+		build.onLoad({ filter: /src[\\/]plugins[\\/]user-test[\\/]thanks-css\.ts$/ }, async args => ({
+			contents: await minifyCssLiteral(args.path, 'export const THANKS_CSS = `'),
 			loader: 'ts',
 		}))
 		build.onLoad({ filter: /src[\\/]plugins[\\/]user-test[\\/]survey\.ts$/ }, async args => ({
@@ -134,6 +138,7 @@ export default defineConfig([
 	// MediaRecorder + small shadow-DOM UI; no heavy deps. Activates only
 	// when the host URL has `?usero_test=<slug>`. Subpath export keeps the
 	// base bundle untouched for consumers who don't use it.
+	// Splitting puts the recorder and UI (user-test/run.ts) in a lazy chunk; the entry is only the gate.
 	{
 		entry: { 'plugins/user-test': 'src/plugins/user-test.ts' },
 		format: ['esm', 'cjs'],
@@ -141,6 +146,7 @@ export default defineConfig([
 		sourcemap: true,
 		clean: false,
 		treeshake: true,
+		splitting: true,
 		platform: 'browser',
 		target: 'es2020',
 		external: ['react', 'react-dom'],

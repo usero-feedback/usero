@@ -13,7 +13,7 @@ globalThis.window = {
 	addEventListener: (type, fn) => type === 'pagehide' && pageListeners.push(fn),
 }
 
-const { __test__ } = await import('../dist/plugins/user-test.js')
+const { __test__ } = await import('../dist-test/user-test.js')
 const { parseSurveyConfig, adoptSession } = __test__
 // Test-only builds (tsup.test.config.ts), so these stay out of the published entry.
 const { submitSurveyAnswer } = await import('../dist-test/user-test-session.js')

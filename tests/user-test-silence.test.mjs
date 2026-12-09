@@ -9,7 +9,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { __test__ } from '../dist/plugins/user-test.js'
+import { __test__ } from '../dist-test/user-test.js'
 
 const { isStreamSilent, rmsDbFromSamples, SILENCE_RMS_DB_THRESHOLD, SILENCE_FLOOR_DB, micChipState } = __test__
 
@@ -58,8 +58,12 @@ function sineAtDb(targetRmsDb, n = 2048) {
 	return out
 }
 
-test('threshold is the documented conservative value (-60 dB)', () => {
-	assert.equal(SILENCE_RMS_DB_THRESHOLD, -60)
+test('threshold is the documented conservative value (-80 dB)', () => {
+	assert.equal(SILENCE_RMS_DB_THRESHOLD, -80)
+})
+
+test('a noise-suppressed pause between sentences (-65 to -75 dB) is NOT silent', () => {
+	for (const db of [-65, -70, -75]) assert.equal(isStreamSilent(sineAtDb(db)), false, `${db} dB`)
 })
 
 test('all-zero window reads as the dB floor, not -Infinity', () => {
@@ -95,20 +99,20 @@ test('quiet-but-present voice at -50 dB RMS -> NOT silent', () => {
 	assert.equal(isStreamSilent(samples), false, 'a quiet real voice must never be flagged silent')
 })
 
-test('very quiet -55 dB still NOT silent (above the -60 line)', () => {
+test('very quiet -55 dB still NOT silent (above the -80 line)', () => {
 	assert.equal(isStreamSilent(sineAtDb(-55)), false)
 })
 
-test('boundary: exactly at threshold (-60 dB) -> silent (<=)', () => {
-	assert.equal(isStreamSilent(-60), true)
+test('boundary: exactly at threshold (-80 dB) -> silent (<=)', () => {
+	assert.equal(isStreamSilent(-80), true)
 })
 
-test('boundary: just above threshold (-59.9 dB) -> NOT silent', () => {
-	assert.equal(isStreamSilent(-59.9), false)
+test('boundary: just above threshold (-79.9 dB) -> NOT silent', () => {
+	assert.equal(isStreamSilent(-79.9), false)
 })
 
-test('boundary: just below threshold (-61 dB) -> silent', () => {
-	assert.equal(isStreamSilent(-61), true)
+test('boundary: just below threshold (-81 dB) -> silent', () => {
+	assert.equal(isStreamSilent(-81), true)
 })
 
 test('isStreamSilent accepts a raw dB number and a sample array equivalently', () => {

@@ -125,7 +125,7 @@ globalThis.fetch = async (url, init) => {
 	return { ok: true, status: 200, json: async () => ({}) }
 }
 
-const { __test__ } = await import('../dist/plugins/user-test.js')
+const { __test__ } = await import('../dist-test/user-test.js')
 const {
 	onPageHidden,
 	onPageVisible,
@@ -159,6 +159,7 @@ function makeStore(overrides = {}) {
 		indicator: null,
 		indicatorRoot: null,
 		indicatorState: 'recording',
+		startDialog: 'closed',
 		pageHideHandler: null,
 		pageShowHandler: null,
 		visibilityHandler: null,
@@ -362,7 +363,8 @@ test('permission denied on restart shows the honest blocked state, and tapping r
 	assert.equal(store.hasMicPermission, false)
 	assert.equal(store.indicatorState, 'no-audio')
 	assert.equal(micChipState(store), 'none')
-	assert.equal(root.parts['.mic-label'].textContent, 'Mic blocked, tap to retry')
+	assert.equal(root.parts['.mic-label'].textContent, 'Mic blocked')
+	assert.match(root.parts['.mic'].getAttribute('aria-label'), /tap to retry/)
 	assert.equal(root.parts['.dot'].getAttribute('data-state'), 'no-audio')
 	gumBehaviour = () => Promise.resolve(new FakeStream())
 	await startRecording(store, ctx)
@@ -371,7 +373,7 @@ test('permission denied on restart shows the honest blocked state, and tapping r
 	assert.equal(root.parts['.mic-label'].textContent, 'Recording')
 })
 
-test('a mic that will not restart (in use) shows "Mic stopped, tap to resume"', async () => {
+test('a mic that will not restart (in use) shows "Mic stopped"', async () => {
 	const store = makeStore()
 	await startLive(store)
 	onPageHidden(store)
@@ -382,11 +384,12 @@ test('a mic that will not restart (in use) shows "Mic stopped, tap to resume"', 
 	await onPageVisible(store, ctx)
 	assert.equal(store.micFailReason, 'stopped')
 	assert.equal(micChipState(store), 'none')
-	assert.equal(root.parts['.mic-label'].textContent, 'Mic stopped, tap to resume')
+	assert.equal(root.parts['.mic-label'].textContent, 'Mic stopped')
+	assert.match(root.parts['.mic'].getAttribute('aria-label'), /tap to resume/)
 	assert.equal(root.parts['.mic'].getAttribute('data-mic-fail'), 'stopped')
 })
 
-test('the chip reads "Connecting mic" during a restart, never "Recording"', async () => {
+test('the chip reads "Connecting" during a restart, never "Recording"', async () => {
 	const store = makeStore()
 	await startLive(store)
 	onPageHidden(store)

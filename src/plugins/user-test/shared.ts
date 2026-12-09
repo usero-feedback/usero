@@ -4,13 +4,14 @@
 
 import type { PluginContext } from '../../plugin'
 import { DEFAULT_API_URL } from '../../types'
+import { DEFAULT_CHUNK_SECONDS } from './chunk'
+import { DEFAULT_QUERY_PARAM } from './gate'
 
 export interface UserTestOptions {
 	// URL query param the welcome page appends to redirect testers back.
 	// Default `usero_test`. Match SaaS side if you ever change it.
 	queryParam?: string
-	// Audio chunk length in seconds. Smaller = more partial-data resilience
-	// but more requests. Default 10.
+	// Audio chunk length in seconds. Default 5. The server estimates swept sessions' length from the default.
 	chunkSeconds?: number
 	// API origin. Override for self-hosted or local dev. Defaults to the
 	// shared SDK constant (https://usero.io).
@@ -162,20 +163,33 @@ export interface RecorderStore {
 	replayStartedAt: number | null
 	// False on a resumed leg: the core's replay epoch is then the post-nav leg's.
 	freshStart: boolean
+	// When Finish stopped the mic; a Retry reports the same duration.
+	stoppedAt: number | null
+	// Tasks the tester has marked done; the next one shows in the task card.
+	taskIndex: number
+	// Big status card above the bar: mic connecting, just went live, or the idle nudge.
+	card: 'none' | 'connecting' | 'live' | 'nudge'
+	// Start dialog over the page until the mic is live and the tester taps Start; 'slow' after 10 s connecting.
+	startDialog: 'closed' | 'open' | 'slow'
+	lastActiveAt: number
+	cardActions: CardActions | null
+	placementCleanup: (() => void) | null
+}
+
+export interface CardActions {
+	finish: () => void
+	finishNow: () => void
+	nextTask: () => void
+	toggleTasks: () => void
+	retryMic: () => void
 }
 
 export const DEFAULT_OPTIONS: Required<Omit<UserTestOptions, 'testerName' | 'apiUrl'>> & {
 	testerName: string
 	apiUrl: string
 } = {
-	queryParam: 'usero_test',
-	// 5s so at most ~5s of audio is at risk if the tab is torn down before a
-	// flush, and so the trailing chunk racing unload stays small enough for
-	// the sendBeacon handoff (browsers cap beacon bodies around 64KB; a full
-	// 10s Opus chunk straddled it and fell back to a fetch the unload then
-	// cancelled). Tradeoff: ~2x the R2 writes of the old 10s window; 5s is an
-	// acceptable balance, don't go lower.
-	chunkSeconds: 5,
+	queryParam: DEFAULT_QUERY_PARAM,
+	chunkSeconds: DEFAULT_CHUNK_SECONDS,
 	apiUrl: DEFAULT_API_URL,
 	testerName: '',
 	hideIndicator: false,
@@ -183,22 +197,10 @@ export const DEFAULT_OPTIONS: Required<Omit<UserTestOptions, 'testerName' | 'api
 
 export const TESTER_NAME_STORAGE_KEY = 'usero:user-test:tester-name'
 export const TASKS_PANEL_OPEN_STORAGE_KEY = 'usero:user-test:tasks-panel-open'
-// Per-origin resume state. A single active user-test session per origin: the
-// participant can only be inside one test at a time, so we don't key by slug.
-// localStorage (not sessionStorage) so the entry survives a hard cross-origin
-// navigation away-and-back (e.g. an OAuth round-trip) within the same tab.
-export const ACTIVE_SESSION_STORAGE_KEY = 'usero:user-test:active-session'
-// A persisted active session older than this is treated as stale and ignored on
-// init, so a long-abandoned entry can never silently start recording on an
-// unrelated later visit. Matches the spirit of the server-side stale sweep.
-export const ACTIVE_SESSION_MAX_AGE_MS = 2 * 60 * 60 * 1000 // 2h
-// Max idle time between the page hiding (pauseFlow writes pausedAt) and the
-// participant returning, for a paused session to still be RESUME-eligible. The
-// 2h ACTIVE_SESSION_MAX_AGE_MS cap is anchored to startedAt (test start) and is
-// never refreshed, so without this an unrelated return to the origin within 2h
-// would re-adopt the test and silently re-acquire the mic. 30 min is a sane
-// "they stepped away and came back" bound; longer idle => session is abandoned.
-export const RESUME_MAX_IDLE_MS = 30 * 60 * 1000 // 30m
+// No tap, key or scroll for this long shows "Still testing?"; this much longer finishes the test.
+export const IDLE_NUDGE_MS = 5 * 60 * 1000
+export const IDLE_FINISH_MS = 15 * 60 * 1000
+export { ACTIVE_SESSION_MAX_AGE_MS, ACTIVE_SESSION_STORAGE_KEY, RESUME_MAX_IDLE_MS } from './gate'
 export const IDB_NAME = 'usero-user-test'
 export const IDB_STORE = 'pending-chunks'
 
@@ -232,6 +234,8 @@ export interface ActiveSessionState {
 	// Epochs behind replayOffsetMs (see RecorderStore). Absent on older entries.
 	audioStartedAt?: number
 	replayStartedAt?: number
+	// Tasks marked done, kept with the session so a resume shows the right task and a new test starts at 1.
+	taskIndex?: number
 }
 
 // Audio t=0 on the replay timeline. Clamped at 0: the server rejects negatives
@@ -239,6 +243,11 @@ export interface ActiveSessionState {
 export function computeReplayOffsetMs(audioStartedAt: number | null, replayStartedAt: number | null): number | null {
 	if (audioStartedAt === null || replayStartedAt === null) return null
 	return Math.max(0, Math.round(audioStartedAt - replayStartedAt))
+}
+
+// Escape before innerHTML: task prompts and the payout email started as someone's input.
+export function escapeHtml(value: string): string {
+	return value.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 }
 
 export interface PendingChunk {
@@ -380,29 +389,16 @@ export interface SilenceMonitor {
 // getUserMedia succeeds, MediaRecorder records, and 15 minutes of nothing
 // reaches the researcher with no warning. We DETECT a silent input stream and
 // WARN the participant (non-blocking: recording always continues).
+// The silence thresholds live in silence.ts, next to the pure helpers the plugin entry exports.
+export { SILENCE_FLOOR_DB, SILENCE_RMS_DB_THRESHOLD } from './silence'
 
-// Threshold rationale (dBFS, full-scale = 0):
-//   - True failure is essentially digital silence: every sample ~0, so RMS is
-//     -Infinity (or, with analyser float error, well below -80 dB).
-//   - Confirmed-real speech in our captured data sits around -36 dB RMS.
-//   - Quiet-but-present speech (a soft talker) sits around -40 to -50 dB.
-// We set the bar at -60 dB: only treat the stream as silent when RMS is
-// effectively zero. A -50 dB quiet voice is a full 10 dB ABOVE the line and
-// will never trip it, so we never falsely stop a real (quiet) participant.
-// This is deliberately conservative per the product decision: warn, never
-// block, and never false-positive on a real voice.
-export const SILENCE_RMS_DB_THRESHOLD = -60
-
-// dBFS for a fully-silent (all-zero) window is -Infinity. Floor it to a finite
-// value so the pure decision function stays total and testable.
-export const SILENCE_FLOOR_DB = -100
+// Louder than this counts as the tester talking, which keeps the idle nudge and auto-finish away.
+export const VOICE_RMS_DB_THRESHOLD = -55
 
 // How long the analyser must read continuous silence before we surface the
-// warning. ~1.8s at record start and as the sustained-silence window during
-// recording. Long enough that a natural pause between sentences (which dips
-// toward the floor for a fraction of a second) never trips it; short enough
-// that a dead device is flagged almost immediately.
-export const SILENCE_SUSTAINED_MS = 1800
+// warning. Long enough that a tester reading quietly never trips it; a dead
+// device is still flagged within a few seconds of the start.
+export const SILENCE_SUSTAINED_MS = 5000
 
 	// How often the monitor samples the analyser.
 	export const SILENCE_POLL_MS = 250

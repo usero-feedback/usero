@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.9.2
+
+Patch. User test recorder fixes from a real phone test on bad reception. Retry after a failed save now works: the finish flow resets so Retry runs again, and finalising retries on its own and again when the connection comes back. Finish is now a confirm card, so a recording can't keep running by accident. A start dialog stays up while the mic connects, with a large connecting state, then a "you're live" state with a Start button once the mic is live. "Can't hear you" only fires when the mic is dead, not in quiet moments, and fits on a phone screen. The recorder bar stays clear of the host page's fixed and sticky buttons. A card shows the current task, and task completions are sent to the server. After 5 minutes idle the recorder nudges the tester and after 15 minutes it finishes on its own; talking counts as activity. The widget's side tab is hidden while a test runs. The user-test plugin now loads its recorder only when a test link or a resume is active, so on pages with no test the `plugins/user-test` entry drops from about 19.6 KB to 1.3 KB gzipped (19,581 B to 1,294 B for .js, 20,426 B to 1,460 B for .cjs). The recorder is a lazy chunk of 22,073 B (.js) and 23,206 B (.cjs), budgeted at 22,120 and 23,250. Every other entry is unchanged. The submit path is unchanged.
+
+`npm run perf` medians (5 runs, 250 ms latency, 4x CPU).
+
+| Scenario | clickToPost | clickToSuccess | longTaskToSuccess | recordLongTask | linked |
+| --- | --- | --- | --- | --- | --- |
+| live | 15 ms | 289 ms | 0 ms | 119 ms | 5/5 |
+| snapshot | 5 ms | 281 ms | 0 ms | | 5/5 |
+| ask | 5 ms | 277 ms | 0 ms | | 5/5 |
+| resume | 11 ms | 288 ms | 0 ms | 126 ms | 5/5 |
+
 ## 1.9.1
 
 Patch. Two fixes from the round 1 user tests. The default side tab was a blank blue half circle that sat mid-screen, and at 390 px it covered the right end of a signup form's Password field. The tab now shows `launcherIcon` (default 💬, `''` for none) in its visible part, which grows from 25 px to 28 px, slides out to 35 px on hover, and on portrait screens sits lower (`top: max(50%, 100vh - 50vw)`, about 77% down a 390x844 phone) so it clears mid-screen form fields. Desktop and landscape keep it at mid-height. The `'button'` and `'none'` launchers are unchanged. The email checkbox now reads "Share my email so this site's team can reply" instead of "Share my email", so people know why it is there and who gets the address, and it drops `aria-label="Share email"` so screen readers announce the visible text. The email placeholder is now "you@example.com". To stay within budget, four dead CSS declarations were removed (rules always overridden later), the launcher, backdrop and panel share one font rule, and the panel's open transform is one rule. The theme variables builder moved to its own module. Sizes vs 1.9.0, minified gzip: `vanilla` +11 B (.js) and +1 B (.cjs), `react` +6 B and +2 B, `usero.iife.js` +6 B (4 B headroom), every other entry within 1 B. The submit path is unchanged.

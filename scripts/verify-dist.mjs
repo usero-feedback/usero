@@ -29,8 +29,8 @@ const pkgPath = resolve(repoRoot, 'package.json')
 const baselinePath = resolve(__dirname, 'size-baseline.json')
 
 // Byte budgets for the gzipped, esbuild-minified build: what a customer's bundler ships. An entry's size is the entry file
-// plus every chunk it imports statically, i.e. what a consumer downloads up front. `lazy rrweb` is the chunk loaded on
-// demand. Re-based 2026-12-08 from the unminified budgets, each keeping its relative headroom. Raising a budget needs
+// plus every chunk it imports statically, i.e. what a consumer downloads up front. `lazy rrweb` and `lazy user-test` are
+// the chunks loaded on demand. Re-based 2026-12-08 from the unminified budgets, each keeping its relative headroom. Raising a budget needs
 // Will's OK (docs/PERFORMANCE.md).
 const GZIP_BUDGETS = {
 	'./dist/board.cjs': 408,
@@ -41,9 +41,9 @@ const GZIP_BUDGETS = {
 	'./dist/headless/react.js': 4349,
 	'./dist/plugins/session-replay.cjs': 10374,
 	'./dist/plugins/session-replay.js': 9504,
-	// Post-test survey in the finish card plus its dark mode, raised with Will's OK 2026-12-03 (pending).
-	'./dist/plugins/user-test.cjs': 20498,
-	'./dist/plugins/user-test.js': 19594,
+	// Only the gate since 2026-12-09; the recorder and its UI are `lazy user-test`, loaded when a test is running.
+	'./dist/plugins/user-test.cjs': 1510,
+	'./dist/plugins/user-test.js': 1340,
 	'./dist/react.cjs': 11621,
 	'./dist/react.js': 11203,
 	'./dist/replay.cjs': 10376,
@@ -58,6 +58,10 @@ const GZIP_BUDGETS = {
 	'./dist/vanilla.js': 10683,
 	'lazy rrweb (.js)': 85901,
 	'lazy rrweb (.cjs)': 90553,
+	// The recorder, upload queue and UI, including the 2026-12-09 Pip test fixes (+2.1 KB) and the start dialog
+	// (+1.1 KB), on test pages only.
+	'lazy user-test (.js)': 22120,
+	'lazy user-test (.cjs)': 23250,
 }
 
 // Static local imports only: `from './x.js'` and `require('./x.cjs')`. The
@@ -84,7 +88,7 @@ async function gzippedSize(paths) {
 	return total
 }
 
-// Returns { label: gzippedBytes } for every JS entry in the exports map plus the lazy rrweb chunks.
+// Returns { label: gzippedBytes } for every JS entry in the exports map plus the lazy rrweb and user-test chunks.
 async function measureBundles(jsTargets) {
 	const sizes = {}
 	for (const rel of [...jsTargets].sort()) {
@@ -94,7 +98,21 @@ async function measureBundles(jsTargets) {
 		const lazy = /^rrweb-[\w-]+\.(js|cjs)$/.exec(file)
 		if (lazy) sizes[`lazy rrweb (.${lazy[1]})`] = await gzippedSize([resolve(repoRoot, 'dist', file)])
 	}
+	for (const ext of ['js', 'cjs']) sizes[`lazy user-test (.${ext})`] = await gzippedSize(await lazyClosure(`dist/plugins/user-test.${ext}`))
 	return sizes
+}
+
+const DYNAMIC_IMPORT_RE = /\bimport\(\s*(?:\/\*[^*]*\*\/\s*)?['"](\.{1,2}\/[^'"]+)['"]\s*\)/g
+
+// What an entry's dynamic imports add on top of its static closure: the user-test recorder, loaded only during a test.
+async function lazyClosure(rel) {
+	const entry = resolve(repoRoot, rel)
+	const upfront = await staticClosure(entry)
+	const lazy = new Set()
+	for (const match of (await readFile(entry, 'utf8')).matchAll(DYNAMIC_IMPORT_RE)) {
+		await staticClosure(resolve(dirname(entry), match[1]), lazy)
+	}
+	return [...lazy].filter(p => !upfront.has(p))
 }
 
 /**

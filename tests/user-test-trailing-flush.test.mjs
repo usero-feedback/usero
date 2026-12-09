@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { __test__ } = await import('../dist/plugins/user-test.js')
+const { __test__ } = await import('../dist-test/user-test.js')
 
 const { chunkUrl, isBeaconAvailable, tryBeaconChunk } = __test__
 

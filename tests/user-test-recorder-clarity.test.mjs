@@ -1,13 +1,13 @@
 // Round 1 testers could not tell the test was recording, and a stray tap on Finish ended one 35s in.
-// Covers the fresh-start "Recording your screen and voice" pill and the "Finish the test?" confirm.
+// Covers the "Finish the test?" confirm and the "Still recording" pill when it closes without finishing.
 //
 // Run with: npm test (builds first; these import the built ESM from dist/).
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { __test__ } = await import('../dist/plugins/user-test.js')
-const { finishTap, finishConfirmPointer, showStartedToast } = __test__
+const { __test__ } = await import('../dist-test/user-test.js')
+const { finishTap, finishConfirmPointer } = __test__
 
 let focused = null
 
@@ -77,20 +77,7 @@ function openConfirm() {
 
 const key = k => ({ key: k, target: focused, preventDefault() { this.prevented = true } })
 
-test('a fresh start with a live mic shows "Recording your screen and voice"', () => {
-	const store = makeStore()
-	showStartedToast(store)
-	const slot = store.indicatorRoot.parts['.toast-slot']
-	assert.equal(slot.kids.length, 1)
-	assert.equal(slot.kids[0].getAttribute('role'), 'status')
-	assert.equal(slot.kids[0].kids[1].textContent, 'Recording your screen and voice')
-})
-
-test('no recording pill when the mic never came up', () => {
-	const store = makeStore({ hasMicPermission: false, indicatorState: 'no-audio' })
-	showStartedToast(store)
-	assert.equal(store.indicatorRoot.parts['.toast-slot'].kids.length, 0)
-})
+const toastText = root => root.parts['.toast-slot'].kids.map(k => k.kids[1]?.textContent)
 
 test('Finish while recording opens the confirm with focus on Keep going, and does not end the test', () => {
 	const { store, root, ended } = openConfirm()
@@ -110,6 +97,7 @@ test('Keep going closes the confirm, returns focus to Finish and keeps recording
 	assert.equal(root.confirm.hidden, true)
 	assert.equal(root.parts['.finish-btn'].getAttribute('aria-expanded'), 'false')
 	assert.equal(focused, root.parts['.finish-btn'])
+	assert.deepEqual(toastText(root), ['Still recording'])
 })
 
 test('Escape closes the confirm without ending the test', () => {
@@ -140,6 +128,8 @@ test('a tap outside closes the confirm; taps on the confirm or Finish do not', (
 	assert.equal(store.finishConfirmOpen, false)
 	assert.equal(root.confirm.hidden, true)
 	assert.equal(ended.count, 0)
+	// Pip tapped Finish, tapped away and talked on for 12 minutes thinking she was done: say it's still recording.
+	assert.deepEqual(toastText(root), ['Still recording'])
 })
 
 test('tapping Finish on the bar again closes the confirm', () => {
@@ -155,6 +145,7 @@ test('Finish in the confirm ends the test once and closes the confirm', () => {
 	assert.equal(ended.count, 1)
 	assert.equal(store.finishConfirmOpen, false)
 	assert.equal(root.confirm.hidden, true)
+	assert.deepEqual(toastText(root), [])
 })
 
 test('Retry after a failed save is one tap, with no confirm', () => {

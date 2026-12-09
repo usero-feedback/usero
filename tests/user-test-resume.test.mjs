@@ -27,7 +27,7 @@ class MemoryStorage {
 const localStorage = new MemoryStorage()
 globalThis.window = { localStorage }
 
-const { __test__ } = await import('../dist/plugins/user-test.js')
+const { __test__ } = await import('../dist-test/user-test.js')
 
 const {
 	parseActiveSession,
@@ -139,6 +139,18 @@ test('parseActiveSession: round-trips a valid pausedAt', () => {
 		pausedAt: 1_700_000_000_000,
 	})
 	assert.equal(parsed.pausedAt, 1_700_000_000_000)
+})
+
+test('task progress rides with the session: a resume keeps it, a bad value or another session starts at task 1', () => {
+	clearActiveSession()
+	persistActiveSession({ sessionId: 'id', slug: 's', chunkIndex: 0, startedAt: Date.now(), taskIndex: 2 }, 'active')
+	assert.equal(readActiveSession().taskIndex, 2)
+	persistActiveSession({ sessionId: 'id2', slug: 's', chunkIndex: 0, startedAt: Date.now(), taskIndex: 0 }, 'active')
+	assert.equal(readActiveSession().taskIndex, undefined)
+	const base = { slug: 's', sessionId: 'id', nextChunkIndex: 0, startedAt: 1 }
+	assert.equal(parseActiveSession({ ...base, taskIndex: -1 }).taskIndex, undefined)
+	assert.equal(parseActiveSession({ ...base, taskIndex: 1.5 }).taskIndex, undefined)
+	clearActiveSession()
 })
 
 test('parseActiveSession: drops a non-finite pausedAt', () => {

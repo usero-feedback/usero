@@ -24,7 +24,7 @@ replay link was lost every time the chunk upload (1.5 s median in the US, 2.6 s 
 | Guard | Where | Fails when |
 | --- | --- | --- |
 | Critical path test | `tests/submit-critical-path.test.mjs` (`npm test`) | Any request is started before the feedback POST, or the POST leaves more than 60 ms after submit with 300 ms per request, in any mode; or the replay link does not land afterwards |
-| Bundle budgets | `scripts/verify-dist.mjs` (`GZIP_BUDGETS`, runs in `npm run build`) | Any exported entry (entry file plus the chunks it imports statically) or the lazy rrweb chunk grows past its budget, measured as gzip of the esbuild-minified output, or a new entry has no budget |
+| Bundle budgets | `scripts/verify-dist.mjs` (`GZIP_BUDGETS`, runs in `npm run build`) | Any exported entry (entry file plus the chunks it imports statically) or a lazy chunk (rrweb, the user-test recorder) grows past its budget, measured as gzip of the esbuild-minified output, or a new entry has no budget |
 | Browser timing | `scripts/perf-submit.mjs` (`npm run perf`) | A scenario median goes over budget in throttled Chromium, a run loses its replay link, a page snapshot contains the widget or consent prompt, or any run has a long task on return from hidden |
 | Widget in replay | `scripts/perf-submit.mjs` (`npm run perf`, or `--scenario widget` alone) | With recording started first, the widget launcher, its open panel, or a shadow root attached before its host joined the DOM is missing from the incremental events, or there is more than one full snapshot |
 | Server round trips | `app/utils/feedbackSubmitRoundTrips.test.ts` (monorepo `npx vitest run`) | `POST /api/feedback` makes more than 2 serial D1 round trips before responding (3 with screenshots) |

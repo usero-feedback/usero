@@ -73,7 +73,7 @@ globalThis.window = {
 	},
 }
 
-const { __test__ } = await import('../dist/plugins/user-test.js')
+const { __test__ } = await import('../dist-test/user-test.js')
 const { startSilenceMonitor } = __test__
 const logger = { warn() {}, error() {}, info() {}, debug() {} }
 
@@ -123,7 +123,7 @@ test('resume is called at start, and again on the first gesture, then the listen
 	assert.equal(ctx.state, 'running')
 	assert.equal(listeners.size, 0)
 	// Now running and still all zeros: a real dead mic is flagged after the sustained window.
-	advance(3_000)
+	advance(6_000)
 	assert.deepEqual(changes, [true])
 	monitor.stop()
 })
@@ -137,6 +137,30 @@ test('running context with live audio stays audible; no gesture listeners needed
 		ctx.analyser.level = 0.05
 		advance(10_000)
 		assert.deepEqual(changes, [])
+		monitor.stop()
+	} finally {
+		gestureFreeResume = false
+	}
+})
+
+test('talking counts as activity; room noise and a suspended context are handled safely', () => {
+	gestureFreeResume = true
+	try {
+		mock.timers.enable({ apis: ['setInterval', 'Date'] })
+		let voice = 0
+		const monitor = startSilenceMonitor({}, () => {}, logger, () => { voice += 1 })
+		const ctx = lastCtx
+		ctx.analyser.level = 0.0005 // about -66 dB: suppressed pause or room noise, not speech
+		advance(2_000)
+		assert.equal(voice, 0)
+		ctx.analyser.level = 0.02 // about -34 dB: a tester narrating
+		advance(1_000)
+		assert.ok(voice > 0, 'speech must keep the idle nudge and auto-finish away')
+		// A suspended context reads zeros: we cannot tell, so never idle the tester out.
+		voice = 0
+		ctx.state = 'suspended'
+		advance(1_000)
+		assert.ok(voice > 0)
 		monitor.stop()
 	} finally {
 		gestureFreeResume = false

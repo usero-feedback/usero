@@ -1,5 +1,5 @@
 {
-	"version": "1.9.1",
+	"version": "1.9.2",
 	"sizes": {
 		"./dist/board.cjs": 386,
 		"./dist/board.js": 370,
@@ -9,8 +9,8 @@
 		"./dist/headless/react.js": 4001,
 		"./dist/plugins/session-replay.cjs": 10355,
 		"./dist/plugins/session-replay.js": 9465,
-		"./dist/plugins/user-test.cjs": 20426,
-		"./dist/plugins/user-test.js": 19581,
+		"./dist/plugins/user-test.cjs": 1460,
+		"./dist/plugins/user-test.js": 1294,
 		"./dist/react.cjs": 11564,
 		"./dist/react.js": 11146,
 		"./dist/replay.cjs": 10355,
@@ -23,6 +23,8 @@
 		"./dist/vanilla.cjs": 11032,
 		"./dist/vanilla.js": 10618,
 		"lazy rrweb (.js)": 81773,
-		"lazy rrweb (.cjs)": 86247
+		"lazy rrweb (.cjs)": 86247,
+		"lazy user-test (.js)": 22073,
+		"lazy user-test (.cjs)": 23206
 	}
 }

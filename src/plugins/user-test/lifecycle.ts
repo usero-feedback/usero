@@ -132,16 +132,18 @@ export async function finishFlow(store: RecorderStore, ctx: PluginContext, opts:
 	if (store.indicatorState === 'finishing' || store.indicatorState === 'done') return
 	store.finishFlowRan = true
 	store.indicatorState = 'finishing'
+	store.card = 'none'
 	flushMuteIfActive(store)
 	renderIndicatorState(store)
 
 	stopRecording(store)
+	store.stoppedAt ??= Date.now()
 	// Wait for the queued uploads to drain. Each upload already has its own
 	// retry/backoff; this just lets them finish before finalise fires.
 	await store.uploadQueue
 	await flushPendingFromIdb(store, ctx)
 
-	const durationSeconds = (Date.now() - store.startedAt) / 1000
+	const durationSeconds = (store.stoppedAt - store.startedAt) / 1000
 	// Replay linkage, sent on every finalise call (the server stores
 	// idempotently). replayOffsetMs = audio t=0 relative to the first replay leg.
 	const replayLinkage: { sdkSessionId?: string; replayOffsetMs?: number } = {}
@@ -164,6 +166,7 @@ export async function finishFlow(store: RecorderStore, ctx: PluginContext, opts:
 		const result = await finaliseSession(store.options.apiUrl, store.sessionId, durationSeconds, {
 			mutedSegments: store.mutedSegments,
 			notes: unackedNotes,
+			completedTaskIds: store.tasks.slice(0, store.taskIndex).map(t => t.id),
 			...replayLinkage,
 		})
 		if (result.ok) {
@@ -183,6 +186,11 @@ export async function finishFlow(store: RecorderStore, ctx: PluginContext, opts:
 	} else {
 		store.indicatorState = 'error'
 	}
+	if (store.indicatorState === 'error') {
+		// Re-arm the guard so Retry (or the connection coming back) runs finalise again.
+		store.finishFlowRan = false
+		window.addEventListener('online', () => { if (store.indicatorState === 'error') void finishFlow(store, ctx, opts) }, { once: true })
+	}
 	renderIndicatorState(store)
 
 	if (opts.showThanks && store.indicatorRoot && store.indicatorState === 'done') {
@@ -201,6 +209,7 @@ export async function finishFlow(store: RecorderStore, ctx: PluginContext, opts:
 				store.finishFlowRan = false
 				store.indicatorState = 'recording'
 				store.startedAt = Date.now()
+				store.stoppedAt = null
 				store.muted = false
 				store.mutedSinceMs = null
 				// Re-arm the persisted resume state: the participant chose to keep

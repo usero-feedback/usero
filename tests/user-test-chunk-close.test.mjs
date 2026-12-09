@@ -13,7 +13,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { __test__ } from '../dist/plugins/user-test.js'
+import { __test__ } from '../dist-test/user-test.js'
 
 const { classifyChunkResponse, handleSessionClosed } = __test__
 
