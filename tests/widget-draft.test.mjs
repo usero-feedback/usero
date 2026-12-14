@@ -279,6 +279,14 @@ test('a successful send swaps the form for the sent state, then closes after 2 s
 	handle.destroy()
 })
 
+test('the sent check shows at once, with no draw-in animation', async () => {
+	const { readFile } = await import('node:fs/promises')
+	const bundle = await readFile(new URL('../dist/vanilla.js', import.meta.url), 'utf8')
+	const rules = bundle.match(/\.fb-(sent|chk)[^{]*\{[^}]*\}/g) ?? []
+	assert.ok(rules.length > 0, 'sent state rules are in the bundle')
+	for (const rule of rules) assert.doesNotMatch(rule, /animation|transition/, rule)
+})
+
 test('the sent state never closes under the Ask first prompt', async t => {
 	t.mock.timers.enable({ apis: ['setTimeout'] })
 	let promptShowing = true

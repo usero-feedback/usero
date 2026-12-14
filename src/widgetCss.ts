@@ -128,14 +128,12 @@ export const FEEDBACK_CSS = `
 .fb-body { overflow-x: hidden; overflow-y: auto; min-height: 0; padding: 10px var(--fb-g) 0; }
 .fb-foot { margin: 0 var(--fb-g); padding: 12px 0 16px; border-top: 1px solid var(--usero-border); }
 
-/* Sent state: the check draws in using the Send button's colours. */
+/* Sent state: the check shows at once (no draw-in, it read as slow) in the Send button's colours. */
 .fb-sent { display: grid; justify-items: center; align-content: center; gap: 14px; padding: 28px var(--fb-g) 36px; box-sizing: border-box; outline: none; }
 .fb-chk { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--usero-button-background); color: var(--usero-button-text); }
-.fb-chk svg { width: 30px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: fb-draw 350ms 100ms ease-out backwards; }
-@keyframes fb-draw { from { stroke-dashoffset: 1; } }
+.fb-chk svg { width: 30px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .fb-sent-t { margin: 0; font-size: 18px; font-weight: 600; color: var(--usero-text); }
 @media (prefers-reduced-motion: reduce) {
-  .fb-chk svg { animation: none; }
   .fb-pnl-base { transition: none; }
 }
 

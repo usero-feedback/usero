@@ -681,7 +681,7 @@ export function initUseroFeedbackWidget(
 					<h2 id="usero-feedback-title" class="fb-ttl" part="title">${escapeHtml(title)}</h2>
 					<button class="fb-close-btn" data-role="close" part="close" aria-label="Close" type="button">✕</button>
 				</div>
-				${sent ? `<div class="fb-sent" part="message" role="status" tabindex="-1" style="min-height:${sentHeight}px"><span class="fb-chk"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><p class="fb-sent-t">Thanks, it's sent</p></div>` : `<form data-role="form" part="form" class="fb-form">
+				${sent ? `<div class="fb-sent" part="message" role="status" tabindex="-1" style="min-height:${sentHeight}px"><span class="fb-chk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><p class="fb-sent-t">Thanks, it's sent</p></div>` : `<form data-role="form" part="form" class="fb-form">
 					<div class="fb-body">
 					<div class="fb-es" part="rating" role="radiogroup" aria-label="Rate experience">${ratingsHtml}</div>
 					<textarea class="fb-ta" data-role="comment" placeholder="${escapeHtml(placeholder)}" aria-label="Comments" maxlength="1000" rows="2" part="textarea">${escapeHtml(comment)}</textarea>
