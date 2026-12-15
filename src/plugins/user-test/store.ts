@@ -68,5 +68,8 @@ export function createStore(slug: string, options: Required<UserTestOptions>, re
 		lastActiveAt: Date.now(),
 		cardActions: null,
 		placementCleanup: null,
+		lease: null,
+		micElsewhere: false,
+		recorderStopped: null,
 	}
 }

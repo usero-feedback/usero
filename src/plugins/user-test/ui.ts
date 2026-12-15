@@ -226,10 +226,11 @@ export function writeTasksPanelOpen(open: boolean): void {
 	try { window.sessionStorage?.setItem(TASKS_PANEL_OPEN_STORAGE_KEY, open ? '1' : '0') } catch { /* ignore */ }
 }
 
-export function micChipState(store: RecorderStore): 'recording' | 'muted' | 'none' | 'connecting' | 'silent' | 'inactive' {
+export function micChipState(store: RecorderStore): 'recording' | 'muted' | 'none' | 'connecting' | 'silent' | 'inactive' | 'elsewhere' {
 	if (store.indicatorState === 'finishing' || store.indicatorState === 'done' || store.indicatorState === 'error') {
 		return 'inactive'
 	}
+	if (store.micElsewhere) return 'elsewhere'
 	if (!store.hasMicPermission) {
 		// Pending getUserMedia: show "connecting" so granted users never flash the failure copy.
 		if (store.micAcquiring) return 'connecting'
@@ -263,7 +264,7 @@ export function renderIndicatorState(store: RecorderStore): void {
 	dot.setAttribute('data-state', store.indicatorState)
 	const chipState = micChipState(store)
 	// The silent-mic warning reuses the failed treatment (amber, tappable retry), just different copy.
-	mic.setAttribute('data-mic-state', chipState === 'inactive' || chipState === 'silent' ? 'none' : chipState)
+	mic.setAttribute('data-mic-state', chipState === 'inactive' || chipState === 'silent' ? 'none' : chipState === 'elsewhere' ? 'recording' : chipState)
 	mic.removeAttribute('data-mic-fail')
 	if (chipState === 'none') mic.setAttribute('data-mic-fail', store.micFailReason ?? 'blocked')
 
@@ -277,7 +278,7 @@ export function renderIndicatorState(store: RecorderStore): void {
 	const fixed = problem ? MIC_PROBLEM[problem] : undefined
 	micIcon.innerHTML = fixed || chipState === 'muted' ? MIC_MUTED_ICON_SVG : MIC_ICON_SVG
 	mic.setAttribute('aria-pressed', chipState === 'muted' ? 'true' : 'false')
-	if (chipState === 'connecting' || chipState === 'inactive') mic.setAttribute('tabindex', '-1')
+	if (chipState === 'connecting' || chipState === 'inactive' || chipState === 'elsewhere') mic.setAttribute('tabindex', '-1')
 	else mic.removeAttribute('tabindex')
 	if (fixed && problem) {
 		micLabel.textContent = fixed[0]
@@ -292,6 +293,7 @@ export function renderIndicatorState(store: RecorderStore): void {
 		const [label, aria] =
 			chipState === 'muted' ? ['Muted', 'Unmute microphone'] :
 			chipState === 'connecting' ? ['Connecting', 'Connecting microphone'] :
+			chipState === 'elsewhere' ? ['Other tab', 'Recording in your other tab. This tab takes over if it closes.'] :
 			chipState === 'inactive' ? [store.indicatorState === 'finishing' ? 'Saving' : store.indicatorState === 'done' ? 'Saved' : 'Not saved', 'Recording stopped'] :
 			['Recording', 'Mute microphone']
 		micLabel.textContent = label

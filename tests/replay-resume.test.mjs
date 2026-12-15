@@ -366,3 +366,37 @@ test('no forced full snapshot after record() or on a widget shadow update', asyn
 	await delay(30)
 	assert.equal(forcedSnapshots, 0)
 })
+
+// The dashboard player's t=0 is the first recorded event, and user-test audio is offset from the published
+// start. Publishing before the rrweb load and idle wait played the voiceover late by that delay.
+test('the published replay start is the first recorded event, not the session create', async t => {
+	autoIdle = false
+	const published = []
+	let store
+	const ctx = {
+		clientId: 'client_abc',
+		baseUrl: 'https://api.example',
+		logger: { debug() {}, info() {}, warn() {}, error() {} },
+		getStore: () => store,
+		setStore: value => {
+			store = value
+		},
+		resolveUser: () => {},
+		getSdkSessionId: () => 'sdk-session-anchor',
+		getAnonymousId: () => 'anon-1',
+		getUserId: () => null,
+		getReplayStartMs: () => published[0] ?? null,
+		publishReplayStartMs: ms => published.push(ms),
+	}
+	const plugin = sessionReplay({ recording: 'always', chunkSeconds: 0.05 })
+	plugin.onInit(ctx)
+	t.after(() => plugin.onDestroy(ctx))
+	assert.ok(await waitFor(() => ambientCreates().length === 1 && idleQueue.length > 0))
+	await delay(40)
+	assert.deepEqual(published, [], 'nothing published while rrweb waits for idle')
+	const beforeRecord = Date.now()
+	runIdle()
+	assert.ok(await waitFor(() => recordCalls === 1))
+	assert.equal(published.length, 1)
+	assert.ok(published[0] >= beforeRecord, 'anchored at the first event, after the idle wait')
+})

@@ -174,6 +174,24 @@ export interface RecorderStore {
 	lastActiveAt: number
 	cardActions: CardActions | null
 	placementCleanup: (() => void) | null
+	// This tab's claim on the mic for the session (lease.ts), held or being waited for.
+	lease: MicLease | null
+	// Another tab holds the mic; this one waits to take over.
+	micElsewhere: boolean
+	// Settles once the last stopped recorder has emitted its trailing chunk.
+	recorderStopped: Promise<void> | null
+}
+
+export interface MicLease {
+	ready: Promise<boolean>
+	beat: () => void
+	release: () => void
+}
+
+// One MediaRecorder start: sent with each of its chunks so the server can place them on the wall clock.
+export interface RecorderLeg {
+	id: string
+	startedAt: number
 }
 
 export interface CardActions {
@@ -257,6 +275,7 @@ export interface PendingChunk {
 	chunkIndex: number
 	blob: Blob
 	createdAt: number
+	leg?: RecorderLeg
 }
 
 export interface IndicatorCallbacks {

@@ -64,10 +64,10 @@ const GZIP_BUDGETS = {
 	// The survey popup, only when a question shows. Will OKed 2.6 KB for the keyboard, bar and retry work (2026-12-15).
 	'lazy survey (.js)': 2600,
 	'lazy survey (.cjs)': 2620,
-	// The recorder, upload queue and UI, including the 2026-12-09 Pip test fixes (+2.1 KB) and the start dialog
-	// (+1.1 KB), on test pages only.
-	'lazy user-test (.js)': 22120,
-	'lazy user-test (.cjs)': 23250,
+	// The recorder, upload queue and UI, including the 2026-12-09 Pip test fixes (+2.1 KB), the start dialog
+	// (+1.1 KB) and the 1.10.1 one-recorder-per-session lease and chunk recorder ids (+0.9 KB, Will OKed 2026-12-16).
+	'lazy user-test (.js)': 23000,
+	'lazy user-test (.cjs)': 24200,
 }
 
 // Static local imports only: `from './x.js'` and `require('./x.cjs')`. The

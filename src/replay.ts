@@ -1042,7 +1042,12 @@ function startRecording(store: ReplayStore, ctx: PluginContext): void {
 				emit: event => {
 					if (store.stopped || store.cancelled) return
 					redactMetaHref(event)
-					if (store.recordingStartedAt === null) store.recordingStartedAt = event.timestamp
+					// The first event is t=0 on the player; published so user-test offsets its audio from it,
+					// not from before the rrweb load and idle wait.
+					if (store.recordingStartedAt === null) {
+						store.recordingStartedAt = event.timestamp
+						ctx.publishReplayStartMs?.(event.timestamp)
+					}
 					// FullSnapshot isolation: ship the snapshot in a near-empty
 					// chunk so the 4MB hard cap can't drop the playback anchor.
 					// `maybeIsolateSnapshot` handles the pre-flush + rate-limit;
@@ -1846,12 +1851,6 @@ export function sessionReplay(options: SessionReplayOptions = {}): SessionReplay
 					return
 				}
 				store.sessionReplayId = created.sessionReplayId
-				store.recordingStartedAt = Date.now()
-				// Publish the recording start epoch into the core so other
-				// plugins (user-test) can compute their offset into this
-				// recording without importing the replay module. No-op if the
-				// host predates the accessor.
-				ctx.publishReplayStartMs?.(store.recordingStartedAt)
 				startRecording(store, ctx)
 			}
 

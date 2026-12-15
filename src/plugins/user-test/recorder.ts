@@ -5,13 +5,13 @@
 // indicator (via ui.renderIndicatorState) on mic state transitions.
 
 import type { PluginContext } from '../../plugin'
-import { persistActiveSession } from './session'
+import { idbDeleteChunk, idbListChunks, idbStashChunk } from './idb'
+import { acquireMicLease, randomId, releaseMicLease } from './lease'
+import { persistActiveSession, storedNextChunk } from './session'
 import {
 	type ChunkUploadOutcome,
-	IDB_NAME,
-	IDB_STORE,
 	MIC_REACQUIRE_DEBOUNCE_MS,
-	type PendingChunk,
+	type RecorderLeg,
 	type RecorderStore,
 	SILENCE_POLL_MS,
 	SILENCE_SUSTAINED_MS,
@@ -35,85 +35,6 @@ export function pickMimeType(): string | undefined {
 	return undefined
 }
 
-// IndexedDB helpers. Best-effort, never throw upstream — if IDB is missing
-// or quota-blown we just lose offline resilience but the live upload path
-// still runs.
-function idbOpen(): Promise<IDBDatabase | null> {
-	return new Promise(resolve => {
-		if (typeof indexedDB === 'undefined') {
-			resolve(null)
-			return
-		}
-		try {
-			const req = indexedDB.open(IDB_NAME, 1)
-			req.onupgradeneeded = (): void => {
-				const db = req.result
-				if (!db.objectStoreNames.contains(IDB_STORE)) {
-					db.createObjectStore(IDB_STORE, { keyPath: 'id' })
-				}
-			}
-			req.onsuccess = (): void => resolve(req.result)
-			req.onerror = (): void => resolve(null)
-		} catch {
-			resolve(null)
-		}
-	})
-}
-
-async function idbStashChunk(chunk: PendingChunk): Promise<void> {
-	const db = await idbOpen()
-	if (!db) return
-	await new Promise<void>(resolve => {
-		try {
-			const tx = db.transaction(IDB_STORE, 'readwrite')
-			tx.objectStore(IDB_STORE).put(chunk)
-			tx.oncomplete = (): void => resolve()
-			tx.onerror = (): void => resolve()
-			tx.onabort = (): void => resolve()
-		} catch {
-			resolve()
-		}
-	})
-	db.close()
-}
-
-async function idbDeleteChunk(id: string): Promise<void> {
-	const db = await idbOpen()
-	if (!db) return
-	await new Promise<void>(resolve => {
-		try {
-			const tx = db.transaction(IDB_STORE, 'readwrite')
-			tx.objectStore(IDB_STORE).delete(id)
-			tx.oncomplete = (): void => resolve()
-			tx.onerror = (): void => resolve()
-			tx.onabort = (): void => resolve()
-		} catch {
-			resolve()
-		}
-	})
-	db.close()
-}
-
-async function idbListChunks(sessionId: string): Promise<PendingChunk[]> {
-	const db = await idbOpen()
-	if (!db) return []
-	const items = await new Promise<PendingChunk[]>(resolve => {
-		try {
-			const tx = db.transaction(IDB_STORE, 'readonly')
-			const req = tx.objectStore(IDB_STORE).getAll()
-			req.onsuccess = (): void => {
-				const all = (req.result as PendingChunk[]) ?? []
-				resolve(all.filter(c => c.sessionId === sessionId))
-			}
-			req.onerror = (): void => resolve([])
-		} catch {
-			resolve([])
-		}
-	})
-	db.close()
-	return items
-}
-
 // Classification of a single chunk-upload HTTP response. A pure function of the
 // status + parsed body so it can be unit-tested without a real fetch:
 //   - 'ok': 2xx. The chunk landed (or the server idempotently accepted a re-fire).
@@ -131,8 +52,9 @@ async function idbListChunks(sessionId: string): Promise<PendingChunk[]> {
 //     'retry' to the 'failed' outcome (stash for a later offline flush).
 export type ChunkResponseClass = 'ok' | 'closed' | 'retry' | 'fatal'
 
-export function chunkUrl(apiUrl: string, sessionId: string, index: number): string {
-	return `${apiUrl.replace(/\/$/, '')}/api/user-test-sessions/${encodeURIComponent(sessionId)}/chunk?index=${index}`
+export function chunkUrl(apiUrl: string, sessionId: string, index: number, leg?: RecorderLeg): string {
+	const url = `${apiUrl.replace(/\/$/, '')}/api/user-test-sessions/${encodeURIComponent(sessionId)}/chunk?index=${index}`
+	return leg ? `${url}&recorderId=${encodeURIComponent(leg.id)}&recorderStartedAt=${leg.startedAt}` : url
 }
 
 export function isBeaconAvailable(): boolean {
@@ -143,13 +65,13 @@ export function isBeaconAvailable(): boolean {
 // survives teardown where fetch (even keepalive) is cancelled, but it only
 // accepts POST (the chunk route allows PUT and POST) and the browser may
 // refuse bodies over its cap, so false means "fall back to fetch".
-export function tryBeaconChunk(apiUrl: string, sessionId: string, index: number, blob: Blob): boolean {
+export function tryBeaconChunk(apiUrl: string, sessionId: string, index: number, blob: Blob, leg?: RecorderLeg): boolean {
 	if (!isBeaconAvailable()) return false
 	try {
 		// text/plain skips the preflight a credentialed beacon fails (Allow-Headers `*` is literal
 		// with credentials), which dropped the chunk while sendBeacon still returned true. The server stores audio/webm.
 		const body = new Blob([blob], { type: 'text/plain' })
-		return navigator.sendBeacon(chunkUrl(apiUrl, sessionId, index), body)
+		return navigator.sendBeacon(chunkUrl(apiUrl, sessionId, index, leg), body)
 	} catch {
 		return false
 	}
@@ -177,8 +99,9 @@ async function uploadChunkWithRetry(
 	logger: PluginContext['logger'],
 	maxAttempts = 5,
 	forceKeepalive = false,
+	leg?: RecorderLeg,
 ): Promise<ChunkUploadOutcome> {
-	const url = chunkUrl(apiUrl, sessionId, index)
+	const url = chunkUrl(apiUrl, sessionId, index, leg)
 	let attempt = 0
 	while (attempt < maxAttempts) {
 		try {
@@ -226,7 +149,7 @@ export async function flushPendingFromIdb(store: RecorderStore, ctx: PluginConte
 	if (!store.sessionId) return
 	const pending = await idbListChunks(store.sessionId)
 	for (const chunk of pending) {
-		const outcome = await uploadChunkWithRetry(chunk.apiUrl, chunk.sessionId, chunk.chunkIndex, chunk.blob, ctx.logger, 3)
+		const outcome = await uploadChunkWithRetry(chunk.apiUrl, chunk.sessionId, chunk.chunkIndex, chunk.blob, ctx.logger, 3, false, chunk.leg)
 		if (outcome === 'ok') {
 			await idbDeleteChunk(chunk.id)
 		} else if (outcome === 'closed') {
@@ -251,11 +174,12 @@ export function handleSessionClosed(store: RecorderStore): void {
 	store.onSessionClosed?.()
 }
 
-function enqueueChunk(store: RecorderStore, ctx: PluginContext, blob: Blob): void {
+function enqueueChunk(store: RecorderStore, ctx: PluginContext, blob: Blob, leg?: RecorderLeg): void {
 	// Once the server has told us the session is closed, drop any further chunks.
 	// They can never land (post-finalise rejection), and stashing them for retry
 	// would just spin against a closed session.
 	if (store.cancelled || store.sessionClosed || !store.sessionId || blob.size === 0) return
+	store.lease?.beat()
 	const index = store.chunkIndex
 	const sessionId = store.sessionId
 	const apiUrl = store.options.apiUrl
@@ -268,7 +192,7 @@ function enqueueChunk(store: RecorderStore, ctx: PluginContext, blob: Blob): voi
 	// with keepalive forced on.
 	const viaBeacon = store.unloading || store.hideFlushPending
 	store.hideFlushPending = false
-	if (viaBeacon && tryBeaconChunk(apiUrl, sessionId, index, blob)) {
+	if (viaBeacon && tryBeaconChunk(apiUrl, sessionId, index, blob, leg)) {
 		ctx.logger.info(`chunk ${index} handed to sendBeacon on ${store.unloading ? 'unload' : 'hide'}`)
 		store.chunkIndex += 1
 		persistActiveSession(store, persistStatus(store))
@@ -285,7 +209,7 @@ function enqueueChunk(store: RecorderStore, ctx: PluginContext, blob: Blob): voi
 			store.pendingUploads -= 1
 			return
 		}
-		const outcome = await uploadChunkWithRetry(apiUrl, sessionId, index, blob, ctx.logger, 5, unloading)
+		const outcome = await uploadChunkWithRetry(apiUrl, sessionId, index, blob, ctx.logger, 5, unloading, leg)
 		if (outcome === 'closed') {
 			// Definitive server "session closed". Stop recording, clear resume
 			// state, show the ended screen. Do NOT stash: the chunk can't land.
@@ -299,6 +223,7 @@ function enqueueChunk(store: RecorderStore, ctx: PluginContext, blob: Blob): voi
 				chunkIndex: index,
 				blob,
 				createdAt: Date.now(),
+				leg,
 			})
 		}
 		store.pendingUploads -= 1
@@ -495,11 +420,17 @@ function watchMicDevice(store: RecorderStore, ctx: PluginContext, stream: MediaS
 	const onTrackGone = (): void => {
 		reacquire()
 	};
+	// Ended while hidden (Safari, iOS): hand the mic to another tab; the visible handler takes it back.
+	const onEnded = (): void => {
+		if (!store.hidden || store.paused || !store.recorder) return reacquire()
+		stopRecording(store)
+		releaseMicLease(store)
+	};
 	const tracks = stream.getAudioTracks()
 	for (const track of tracks) {
 		// Intentional mute sets enabled=false, which does not fire mute; the
 		// store.muted guard above covers it regardless.
-		track.addEventListener('ended', onTrackGone)
+		track.addEventListener('ended', onEnded)
 		track.addEventListener('mute', onTrackGone)
 	}
 	let removeDeviceListener: (() => void) | null = null
@@ -525,7 +456,7 @@ function watchMicDevice(store: RecorderStore, ctx: PluginContext, stream: MediaS
 	return (): void => {
 		for (const track of tracks) {
 			try {
-				track.removeEventListener('ended', onTrackGone)
+				track.removeEventListener('ended', onEnded)
 			} catch {
 				// already torn down
 			}
@@ -558,11 +489,28 @@ export async function startRecording(store: RecorderStore, ctx: PluginContext): 
 		renderIndicatorState(store)
 		return
 	}
+	const held = await acquireMicLease(store, () => {
+		ctx.logger.info('another tab is recording this test, waiting to take over')
+		store.micElsewhere = true
+		store.startDialog = 'closed'
+		if (store.card === 'connecting') store.card = 'none'
+		renderIndicatorState(store)
+	})
+	store.micElsewhere = false
+	if (!held || store.cancelled || store.sessionClosed || store.finishFlowRan) {
+		if (held) releaseMicLease(store)
+		store.micAcquiring = false
+		renderIndicatorState(store)
+		return
+	}
+	// Carry on from the last chunk number any tab handed off.
+	if (store.sessionId) store.chunkIndex = Math.max(store.chunkIndex, storedNextChunk(store.sessionId))
 	let stream: MediaStream
 	try {
 		stream = await navigator.mediaDevices.getUserMedia({ audio: true })
 	} catch (err) {
 		ctx.logger.warn('mic permission denied or unavailable', err)
+		releaseMicLease(store)
 		store.micAcquiring = false
 		store.micFailReason = micFailReasonFromError(err)
 		store.indicatorState = 'no-audio'
@@ -572,6 +520,7 @@ export async function startRecording(store: RecorderStore, ctx: PluginContext): 
 	// Torn down (Finish, destroy, session closed) while the prompt was open: release the mic.
 	if (store.cancelled || store.sessionClosed || store.finishFlowRan) {
 		stream.getTracks().forEach(t => t.stop())
+		releaseMicLease(store)
 		store.micAcquiring = false
 		return
 	}
@@ -600,9 +549,11 @@ export async function startRecording(store: RecorderStore, ctx: PluginContext): 
 		return
 	}
 	store.recorder = recorder
+	// Per recorder, so a trailing chunk that lands after a restart keeps its own leg.
+	const leg: RecorderLeg = { id: randomId(), startedAt: 0 }
 	recorder.addEventListener('dataavailable', event => {
 		if (event.data && event.data.size > 0) {
-			enqueueChunk(store, ctx, event.data)
+			enqueueChunk(store, ctx, event.data, leg)
 		}
 	})
 	recorder.addEventListener('error', event => {
@@ -610,6 +561,7 @@ export async function startRecording(store: RecorderStore, ctx: PluginContext): 
 	})
 	// `timeslice` makes the recorder emit a self-contained chunk every N ms.
 	recorder.start(store.options.chunkSeconds * 1000)
+	leg.startedAt = Date.now()
 	// Audio t=0 is the first successful recorder start, not plugin init (the mic
 	// prompt sits in between). Pinned once; a re-acquire keeps the original.
 	if (store.audioStartedAt === null) {
@@ -706,6 +658,10 @@ export function stopRecording(store: RecorderStore): void {
 	store.micSilent = false
 	const recorder = store.recorder
 	if (recorder && recorder.state !== 'inactive') {
+		store.recorderStopped = new Promise<void>(resolve => {
+			const timer = setTimeout(resolve, 1000)
+			recorder.addEventListener('stop', () => { clearTimeout(timer); resolve() }, { once: true })
+		})
 		try {
 			recorder.requestData()
 		} catch {

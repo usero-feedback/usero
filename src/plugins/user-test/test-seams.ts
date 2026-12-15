@@ -1,5 +1,6 @@
 // Internal helpers for the tests, built to dist-test/user-test.js by tsup.test.config.ts. Never published.
 
+import { acquireMicLease, releaseMicLease } from './lease'
 import { finishFlow, onPageHidden, onPageVisible, pauseFlow } from './lifecycle'
 import {
 	classifyChunkResponse,
@@ -77,4 +78,6 @@ export const __test__ = {
 	micStart: startRecording,
 	flushMuteIfActive,
 	onlyMicMuted,
+	acquireMicLease,
+	releaseMicLease,
 }

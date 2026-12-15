@@ -244,7 +244,7 @@ test('hide flushes the buffered audio by beacon and keeps the recorder and mic r
 	assert.equal(recorder.state, 'recording', 'recorder must not stop on hide')
 	assert.equal(track.readyState, 'live', 'mic track must not stop on hide')
 	assert.equal(beacons.length, 1, 'the hide flush goes by beacon')
-	assert.match(beacons[0].url, /chunk\?index=0$/)
+	assert.match(beacons[0].url, /chunk\?index=0&recorderId=/)
 	assert.equal(store.chunkIndex, 1)
 	const persisted = readActiveSession()
 	assert.equal(persisted.status, 'paused', 'a tab killed while hidden keeps the idle gate')
@@ -260,7 +260,7 @@ test('chunks recorded while hidden go through the normal upload queue, not the b
 	await store.uploadQueue
 	assert.equal(beacons.length, 1)
 	assert.equal(fetches.length, 1)
-	assert.match(fetches[0].url, /chunk\?index=1$/)
+	assert.match(fetches[0].url, /chunk\?index=1&recorderId=/)
 	assert.equal(persistStatus(store), 'paused')
 })
 
@@ -397,6 +397,9 @@ test('the chip reads "Connecting" during a restart, never "Recording"', async ()
 	let release
 	gumBehaviour = () => new Promise(resolve => { release = () => resolve(new FakeStream()) })
 	const pending = onPageVisible(store, ctx)
+	assert.equal(micChipState(store), 'connecting')
+	// The mic lease check comes first, so wait for the mic request itself.
+	while (!release) await new Promise(r => setTimeout(r, 0))
 	assert.equal(micChipState(store), 'connecting')
 	release()
 	await pending

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.10.1
+
+Patch. User test voiceover drifted off the screen recording. With two tabs open on a test, both recorded the mic into the same chunk numbers and the server kept whichever landed first, scrambling the audio. Now one tab records per session: a second tab waits (Web Locks, or a localStorage heartbeat where those are missing), shows "Other tab" on its mic chip (aria-label "Recording in your other tab. This tab takes over if it closes."), and takes over only when the recording tab stops, navigates away or closes, continuing from the next chunk number. A hidden tab whose mic Safari or iOS ended hands over to a waiting tab and takes the mic back when it's visible again. Every chunk now carries its recorder's id and wall-clock start (`recorderId`, `recorderStartedAt` query params on the chunk upload, also kept for chunks stashed offline), so the server can place each recorder restart on the session clock instead of guessing from upload times. Also: the session-replay plugin published its start time before it loaded rrweb and waited for an idle moment, so user-test audio played late by that delay; the start is now the first recorded event (from #457). Sizes vs 1.10.0, minified gzip: `lazy user-test` +847 B (.js) and +903 B (.cjs), budget raised to 23,000 and 24,200 with Will's OK, `plugins/user-test` +5 B and +7 B, `plugins/session-replay`, `replay` and `replay/react` -10 to -12 B, every other entry unchanged. The submit path is unchanged.
+
+`npm run perf` medians (5 runs, 250 ms latency, 4x CPU).
+
+| Scenario | clickToPost | clickToSuccess | longTaskToSuccess | recordLongTask | linked |
+| --- | --- | --- | --- | --- | --- |
+| live | 13 ms | 288 ms | 0 ms | 109 ms | 5/5 |
+| snapshot | 4 ms | 278 ms | 0 ms | | 5/5 |
+| ask | 4 ms | 277 ms | 0 ms | | 5/5 |
+| resume | 9 ms | 283 ms | 0 ms | 108 ms | 5/5 |
+
 ## 1.10.0
 
 Minor: a new entry, `@usero/sdk/plugins/survey`, exporting `survey()` and `ask(id)`. Add `survey()` to the widget's plugins and call `ask('your-survey-id')` when you want to ask; the survey's question shows as a popup in the widget's shadow root, once per person, with up to four one-tap answers and an optional text box. The tap is saved at once as a complete response (keepalive, one retry) and typed text updates that same response, linked to the session replay moment when one is recording. The card stays clear of the on-screen keyboard, safe areas, the page's own bottom bars, the widget's tab and panel, and pinch zoom, and scrolls inside itself when space is short; it is placed by visualViewport, resize and scroll events with a 1 s fallback that sleeps in hidden tabs. A survey that is off or cannot show is fetched once per page load. The entry is the gate only, 451 B (.js) and 497 B (.cjs) minified gzip, and the popup is a lazy chunk of 2,595 B (.js) and 2,615 B (.cjs), budgeted at 2.6 KB with Will's OK. Also a fix: the default gradient launcher and Send button painted nothing on Safari 16.4 to 17, which supports relative colours but not the arithmetic in the `@supports` test; the test now carries that arithmetic. That shrinks `vanilla` by 5 B (.js) and 6 B (.cjs), `react` by 6 B and 6 B, and `usero.iife.js` by 4 B. Every other entry is unchanged. The submit path is unchanged.

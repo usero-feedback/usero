@@ -48,7 +48,8 @@ export function watchPlacement(store: RecorderStore, onIdleFinish: () => void): 
 	}
 
 	const idle = (): void => {
-		if (document.hidden || (store.indicatorState !== 'recording' && store.indicatorState !== 'no-audio')) return
+		// A tab waiting on the mic can't hear the tester talking in the other one, so it never calls them idle.
+		if (document.hidden || store.micElsewhere || (store.indicatorState !== 'recording' && store.indicatorState !== 'no-audio')) return
 		const quiet = Date.now() - store.lastActiveAt
 		if (quiet >= IDLE_FINISH_MS) return onIdleFinish()
 		if (quiet >= IDLE_NUDGE_MS && store.card === 'none' && !store.finishConfirmOpen) {

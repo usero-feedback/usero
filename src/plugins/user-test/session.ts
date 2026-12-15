@@ -3,7 +3,7 @@
 // tester-name lookup, and every SaaS network call (create / adopt / finalise /
 // payout / notes). No DOM here. Pure data + fetch.
 
-import { ACTIVE_SESSION_STORAGE_KEY } from './gate'
+import { ACTIVE_SESSION_STORAGE_KEY, parseActiveSession } from './gate'
 import {
 	type ActiveSessionState,
 	type AdoptResult,
@@ -32,6 +32,16 @@ export function writeActiveSession(state: ActiveSessionState): void {
 	}
 }
 
+// The highest chunk number any tab has handed off for this session, so a tab taking over the mic never reuses one.
+export function storedNextChunk(sessionId: string): number {
+	try {
+		const stored = parseActiveSession(JSON.parse(window.localStorage?.getItem(ACTIVE_SESSION_STORAGE_KEY) ?? 'null'))
+		return stored?.sessionId === sessionId ? stored.nextChunkIndex : 0
+	} catch {
+		return 0
+	}
+}
+
 // Persist the current store as the active resume state. Called when recording
 // starts and after the chunk index advances. No-op until the session id exists.
 export function persistActiveSession(store: RecorderStore, status: 'active' | 'paused'): void {
@@ -39,7 +49,8 @@ export function persistActiveSession(store: RecorderStore, status: 'active' | 'p
 	const state: ActiveSessionState = {
 		slug: store.slug,
 		sessionId: store.sessionId,
-		nextChunkIndex: store.chunkIndex,
+		// Max with the stored pointer: a tab waiting on the mic must not roll back the recording tab's.
+		nextChunkIndex: Math.max(store.chunkIndex, storedNextChunk(store.sessionId)),
 		startedAt: store.startedAt,
 		status,
 	}

@@ -7,6 +7,7 @@
 // session, and ui modules.
 
 import type { PluginContext } from '../../plugin'
+import { releaseMicLease } from './lease'
 import {
 	flushMuteIfActive,
 	flushPendingFromIdb,
@@ -49,6 +50,7 @@ export function pauseFlow(store: RecorderStore): void {
 	store.unloading = true
 	flushMuteIfActive(store)
 	stopRecording(store)
+	releaseMicLease(store)
 	// Mark the persisted state paused at the current chunk index. The queued
 	// uploads (each `keepalive` where small enough) continue draining as the
 	// page unloads; the resume picks up from store.chunkIndex.
@@ -137,6 +139,7 @@ export async function finishFlow(store: RecorderStore, ctx: PluginContext, opts:
 	renderIndicatorState(store)
 
 	stopRecording(store)
+	releaseMicLease(store)
 	store.stoppedAt ??= Date.now()
 	// Wait for the queued uploads to drain. Each upload already has its own
 	// retry/backoff; this just lets them finish before finalise fires.

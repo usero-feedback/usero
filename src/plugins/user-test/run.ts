@@ -3,6 +3,7 @@
 import type { PluginContext } from '../../plugin'
 import { DEFAULT_API_URL } from '../../types'
 import { finishFlow, onPageHidden, onPageVisible, pauseFlow } from './lifecycle'
+import { releaseMicLease } from './lease'
 import { startRecording, stopRecording, toggleMute } from './recorder'
 import {
 	adoptSession,
@@ -66,6 +67,7 @@ export function startUserTest(ctx: PluginContext, options: UserTestOptions, slug
 		if (store.cancelled) return
 		ctx.logger.info('user-test session closed by server during upload; stopping recording')
 		stopRecording(store)
+		releaseMicLease(store)
 		clearActiveSession()
 		store.indicatorState = 'done'
 		closeStart(store)
@@ -322,6 +324,7 @@ export function stopUserTest(ctx: PluginContext): void {
 		store.visibilityHandler = null
 	}
 	stopRecording(store)
+	releaseMicLease(store)
 	if (store.outsidePointerHandler) {
 		document.removeEventListener('pointerdown', store.outsidePointerHandler, true)
 		store.outsidePointerHandler = null
