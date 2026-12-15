@@ -1,5 +1,5 @@
 {
-	"version": "1.9.3",
+	"version": "1.10.0",
 	"sizes": {
 		"./dist/board.cjs": 386,
 		"./dist/board.js": 370,
@@ -9,22 +9,26 @@
 		"./dist/headless/react.js": 4001,
 		"./dist/plugins/session-replay.cjs": 10355,
 		"./dist/plugins/session-replay.js": 9465,
+		"./dist/plugins/survey.cjs": 497,
+		"./dist/plugins/survey.js": 451,
 		"./dist/plugins/user-test.cjs": 1460,
 		"./dist/plugins/user-test.js": 1294,
-		"./dist/react.cjs": 11505,
-		"./dist/react.js": 11090,
+		"./dist/react.cjs": 11499,
+		"./dist/react.js": 11084,
 		"./dist/replay.cjs": 10355,
 		"./dist/replay.js": 9464,
 		"./dist/replay/react.cjs": 10281,
 		"./dist/replay/react.js": 9476,
 		"./dist/shopify.cjs": 1306,
 		"./dist/shopify.js": 1219,
-		"./dist/usero.iife.js": 10797,
-		"./dist/vanilla.cjs": 10973,
-		"./dist/vanilla.js": 10560,
+		"./dist/usero.iife.js": 10793,
+		"./dist/vanilla.cjs": 10967,
+		"./dist/vanilla.js": 10555,
 		"lazy rrweb (.js)": 81773,
 		"lazy rrweb (.cjs)": 86247,
+		"lazy survey (.js)": 2595,
 		"lazy user-test (.js)": 22073,
+		"lazy survey (.cjs)": 2615,
 		"lazy user-test (.cjs)": 23206
 	}
 }

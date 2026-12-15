@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.10.0
+
+Minor: a new entry, `@usero/sdk/plugins/survey`, exporting `survey()` and `ask(id)`. Add `survey()` to the widget's plugins and call `ask('your-survey-id')` when you want to ask; the survey's question shows as a popup in the widget's shadow root, once per person, with up to four one-tap answers and an optional text box. The tap is saved at once as a complete response (keepalive, one retry) and typed text updates that same response, linked to the session replay moment when one is recording. The card stays clear of the on-screen keyboard, safe areas, the page's own bottom bars, the widget's tab and panel, and pinch zoom, and scrolls inside itself when space is short; it is placed by visualViewport, resize and scroll events with a 1 s fallback that sleeps in hidden tabs. A survey that is off or cannot show is fetched once per page load. The entry is the gate only, 451 B (.js) and 497 B (.cjs) minified gzip, and the popup is a lazy chunk of 2,595 B (.js) and 2,615 B (.cjs), budgeted at 2.6 KB with Will's OK. Also a fix: the default gradient launcher and Send button painted nothing on Safari 16.4 to 17, which supports relative colours but not the arithmetic in the `@supports` test; the test now carries that arithmetic. That shrinks `vanilla` by 5 B (.js) and 6 B (.cjs), `react` by 6 B and 6 B, and `usero.iife.js` by 4 B. Every other entry is unchanged. The submit path is unchanged.
+
+`npm run perf` medians (5 runs, 250 ms latency, 4x CPU).
+
+| Scenario | clickToPost | clickToSuccess | longTaskToSuccess | recordLongTask | linked |
+| --- | --- | --- | --- | --- | --- |
+| live | 13 ms | 290 ms | 0 ms | 109 ms | 5/5 |
+| snapshot | 4 ms | 278 ms | 0 ms | | 5/5 |
+| ask | 4 ms | 278 ms | 0 ms | | 5/5 |
+| resume | 9 ms | 280 ms | 0 ms | 108 ms | 5/5 |
+
 ## 1.9.3
 
 Patch. The sent state no longer animates. After a successful send the check mark used to draw itself in over 350 ms after a 100 ms delay, so the confirmation landed about 450 ms after the POST returned and the widget felt slow (reported from a phone). The check is now shown fully on the first frame that shows the sent state. The 2 s hold before auto-close and the panel's open and close slide are unchanged. Dropping the `fb-draw` keyframes and the SVG `pathLength` shrinks `vanilla` by 58 B (.js) and 59 B (.cjs), `react` by 56 B and 59 B, and `usero.iife.js` by 58 B, minified gzip. Every other entry is unchanged. The submit path is unchanged. `npm run perf` was not run for this entry: the sandbox that made the change is musl-based and cannot launch Playwright's Chromium.
