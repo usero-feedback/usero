@@ -69,6 +69,11 @@
       "import": "./dist/plugins/user-test.js",
       "require": "./dist/plugins/user-test.cjs"
     },
+    "./plugins/survey": {
+      "types": "./dist/plugins/survey.d.ts",
+      "import": "./dist/plugins/survey.js",
+      "require": "./dist/plugins/survey.cjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [

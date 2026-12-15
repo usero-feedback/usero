@@ -44,6 +44,9 @@ const GZIP_BUDGETS = {
 	// Only the gate since 2026-12-09; the recorder and its UI are `lazy user-test`, loaded when a test is running.
 	'./dist/plugins/user-test.cjs': 1510,
 	'./dist/plugins/user-test.js': 1340,
+	// The survey gate, on every page of a site that asks. Will OKed about 0.5 KB (2026-12-10).
+	'./dist/plugins/survey.cjs': 560,
+	'./dist/plugins/survey.js': 520,
 	'./dist/react.cjs': 11621,
 	'./dist/react.js': 11203,
 	'./dist/replay.cjs': 10376,
@@ -58,6 +61,9 @@ const GZIP_BUDGETS = {
 	'./dist/vanilla.js': 10683,
 	'lazy rrweb (.js)': 85901,
 	'lazy rrweb (.cjs)': 90553,
+	// The survey popup, only when a question shows. Will OKed 2.6 KB for the keyboard, bar and retry work (2026-12-15).
+	'lazy survey (.js)': 2600,
+	'lazy survey (.cjs)': 2620,
 	// The recorder, upload queue and UI, including the 2026-12-09 Pip test fixes (+2.1 KB) and the start dialog
 	// (+1.1 KB), on test pages only.
 	'lazy user-test (.js)': 22120,
@@ -98,7 +104,8 @@ async function measureBundles(jsTargets) {
 		const lazy = /^rrweb-[\w-]+\.(js|cjs)$/.exec(file)
 		if (lazy) sizes[`lazy rrweb (.${lazy[1]})`] = await gzippedSize([resolve(repoRoot, 'dist', file)])
 	}
-	for (const ext of ['js', 'cjs']) sizes[`lazy user-test (.${ext})`] = await gzippedSize(await lazyClosure(`dist/plugins/user-test.${ext}`))
+	for (const ext of ['js', 'cjs'])
+		for (const name of ['survey', 'user-test']) sizes[`lazy ${name} (.${ext})`] = await gzippedSize(await lazyClosure(`dist/plugins/${name}.${ext}`))
 	return sizes
 }
 

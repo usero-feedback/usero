@@ -17,7 +17,7 @@ async function minifyCssLiteral(path: string, open: string): Promise<string> {
 	return source.slice(0, start) + open.slice(0, -1) + JSON.stringify(code.trim()) + source.slice(end + 1)
 }
 
-// FEEDBACK_CSS (widget) and the user-test recorder's stylesheets.
+// FEEDBACK_CSS (widget), the survey popup's and the user-test recorder's stylesheets.
 const minifyWidgetCss: Plugin = {
 	name: 'minify-widget-css',
 	setup(build) {
@@ -31,6 +31,10 @@ const minifyWidgetCss: Plugin = {
 		}))
 		build.onLoad({ filter: /src[\\/]plugins[\\/]user-test[\\/]thanks-css\.ts$/ }, async args => ({
 			contents: await minifyCssLiteral(args.path, 'export const THANKS_CSS = `'),
+			loader: 'ts',
+		}))
+		build.onLoad({ filter: /src[\\/]plugins[\\/]survey[\\/]popup-css\.ts$/ }, async args => ({
+			contents: await minifyCssLiteral(args.path, 'export const POPUP_CSS = `'),
 			loader: 'ts',
 		}))
 		build.onLoad({ filter: /src[\\/]plugins[\\/]user-test[\\/]survey\.ts$/ }, async args => ({
@@ -139,8 +143,9 @@ export default defineConfig([
 	// when the host URL has `?usero_test=<slug>`. Subpath export keeps the
 	// base bundle untouched for consumers who don't use it.
 	// Splitting puts the recorder and UI (user-test/run.ts) in a lazy chunk; the entry is only the gate.
+	// survey works the same way: the entry is ask(), the popup (survey/popup.ts) is its lazy chunk.
 	{
-		entry: { 'plugins/user-test': 'src/plugins/user-test.ts' },
+		entry: { 'plugins/user-test': 'src/plugins/user-test.ts', 'plugins/survey': 'src/plugins/survey.ts' },
 		format: ['esm', 'cjs'],
 		dts: true,
 		sourcemap: true,
